@@ -241,21 +241,6 @@
 
         <div class="lg:col-span-3">
 
-          <span class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Payment Status</span>
-
-          <div class="flex flex-wrap gap-1.5" id="statusPills">
-
-            <button data-status="ALL" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slateNavy text-white transition cursor-pointer">All</button>
-
-            <button data-status="Vouchered / Paid" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-green-50 hover:text-statusPaid transition cursor-pointer">Paid</button>
-
-            <button data-status="Pending Voucher" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-amber-50 hover:text-statusPending transition cursor-pointer">Pending</button>
-
-          </div>
-
-        </div>
-
-
 
         <!-- Reset Button -->
 
@@ -275,9 +260,9 @@
 
 
 
-    <!-- 4 Dynamic KPI Cards -->
+    <!-- KPI Cards -->
 
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
       <!-- Total Spend -->
 
@@ -335,59 +320,7 @@
 
 
 
-      <!-- Vouchered / Paid Amount -->
 
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-statusPaid">
-
-        <div class="flex items-center justify-between">
-
-          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Vouchered / Paid</p>
-
-          <span class="p-2 rounded-lg bg-green-50 text-statusPaid">
-
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-
-            </svg>
-
-          </span>
-
-        </div>
-
-        <p id="kpiPaidAmount" class="mt-2 text-2xl font-bold text-statusPaid">RM 0.00</p>
-
-        <p id="kpiPaidPct" class="mt-1 text-xs text-gray-500">0% of filtered spend</p>
-
-      </div>
-
-
-
-      <!-- Pending Voucher Amount -->
-
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-statusPending">
-
-        <div class="flex items-center justify-between">
-
-          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pending Voucher</p>
-
-          <span class="p-2 rounded-lg bg-amber-50 text-statusPending">
-
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-
-            </svg>
-
-          </span>
-
-        </div>
-
-        <p id="kpiPendingAmount" class="mt-2 text-2xl font-bold text-statusPending">RM 0.00</p>
-
-        <p id="kpiPendingCount" class="mt-1 text-xs text-gray-500">0 pending items</p>
-
-      </div>
 
     </section>
 
@@ -441,70 +374,6 @@
 
 
 
-      <!-- PO Payment Status (Doughnut Chart) + Summary Breakdown -->
-
-      <div class="lg:col-span-12 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-
-          <div class="md:col-span-1">
-
-            <h2 class="text-sm font-bold text-slateNavy mb-1">PO Payment Status</h2>
-
-            <p class="text-xs text-gray-500 mb-4">Comparison of Vouchered / Paid vs. Pending Voucher amounts across the currently filtered dataset.</p>
-
-            <div class="space-y-3">
-
-              <div class="flex items-center justify-between p-3 rounded-lg bg-green-50 border border-green-100">
-
-                <div class="flex items-center gap-2">
-
-                  <span class="w-3 h-3 rounded-full bg-statusPaid"></span>
-
-                  <span class="text-xs font-semibold text-gray-700">Vouchered / Paid</span>
-
-                </div>
-
-                <span id="summaryPaid" class="text-sm font-bold text-statusPaid">RM 0.00</span>
-
-              </div>
-
-              <div class="flex items-center justify-between p-3 rounded-lg bg-amber-50 border border-amber-100">
-
-                <div class="flex items-center gap-2">
-
-                  <span class="w-3 h-3 rounded-full bg-statusPending"></span>
-
-                  <span class="text-xs font-semibold text-gray-700">Pending Voucher</span>
-
-                </div>
-
-                <span id="summaryPending" class="text-sm font-bold text-statusPending">RM 0.00</span>
-
-              </div>
-
-            </div>
-
-          </div>
-
-          <div class="md:col-span-2 flex justify-center">
-
-            <div class="relative h-56 w-full max-w-md">
-
-              <canvas id="statusDoughnutChart"></canvas>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </section>
-
-
-
     <!-- Interactive Transactions Table -->
 
     <section class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -515,7 +384,7 @@
 
           <h2 class="text-sm font-bold text-slateNavy">Procurement Transactions</h2>
 
-          <p class="text-xs text-gray-500">Click column headers to sort. Use <span class="font-semibold text-statusPending">Mark Paid</span> on pending rows to assign a voucher number.</p>
+          <p class="text-xs text-gray-500">Click column headers to sort.</p>
 
         </div>
 
@@ -548,10 +417,6 @@
               <th data-sort="po" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
               <th data-sort="voucher" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Voucher Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
-
-              <th data-sort="status" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Status <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
-
-              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Action</th>
 
             </tr>
 
@@ -706,7 +571,7 @@
 
             <label for="newVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number (optional)</label>
 
-            <input id="newVoucher" type="text" placeholder="Leave blank if pending" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <input id="newVoucher" type="text" placeholder="Optional" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
           </div>
 
@@ -730,55 +595,7 @@
 
   <!-- Mark Paid Modal -->
 
-  <div id="markPaidModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
 
-    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full overflow-hidden">
-
-      <div class="bg-statusPaid text-white px-5 py-3.5 flex items-center justify-between">
-
-        <h3 class="text-sm font-bold">Mark PO as Vouchered / Paid</h3>
-
-        <button id="closeMarkPaidBtn" class="text-green-100 hover:text-white cursor-pointer">
-
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-
-          </svg>
-
-        </button>
-
-      </div>
-
-      <form id="markPaidForm" class="p-5 space-y-4">
-
-        <p id="markPaidSummary" class="text-xs text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-200"></p>
-
-        <div>
-
-          <label for="markPaidVoucherInput" class="block text-xs font-semibold text-gray-600 mb-1">Enter Voucher Number *</label>
-
-          <input id="markPaidVoucherInput" type="text" required placeholder="e.g. VCH-2612-02" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-statusPaid" />
-
-        </div>
-
-        <div class="flex justify-end gap-2">
-
-          <button type="button" id="cancelMarkPaidBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
-
-          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-statusPaid hover:bg-green-800 cursor-pointer">Confirm Paid</button>
-
-        </div>
-
-      </form>
-
-    </div>
-
-  </div>
-
-
-
-  <!-- Toast Notification -->
 
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slateNavy text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2">
 
@@ -1362,7 +1179,7 @@
     }
 
     function anyModalOpen() {
-      return ['addEntryModal', 'markPaidModal', 'googleDriveModal'].some(id => {
+      return ['addEntryModal', 'googleDriveModal'].some(id => {
         const m = document.getElementById(id);
         return m && !m.classList.contains('hidden');
       });
@@ -1408,23 +1225,17 @@
 
     // App State
 
-    let currentStatusFilter = 'ALL';
-
     let sortState = { key: 'date', dir: 'desc' };
-
-    let activeMarkPaidId = null;
 
     let monthlyTrendChart = null;
 
     let supplierBarChart = null;
 
-    let statusDoughnutChart = null;
-
 
 
     // Helpers
 
-    const getStatus = (row) => (row.voucher && row.voucher.trim() !== '' ? 'Vouchered / Paid' : 'Pending Voucher');
+    const hasVoucher = (row) => !!(row.voucher && row.voucher.trim() !== '');
 
     const getMonthYear = (dateStr) => dateStr.slice(0, 7); // YYYY-MM
 
@@ -1515,13 +1326,9 @@
 
         if (row.isSummary) return false; // grand-total rows are not transactions
 
-        const status = getStatus(row);
-
         if (monthVal !== 'ALL' && getMonthYear(row.date) !== monthVal) return false;
 
         if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
-
-        if (currentStatusFilter !== 'ALL' && status !== currentStatusFilter) return false;
 
         if (searchVal) {
 
@@ -1539,9 +1346,9 @@
 
       return filtered.sort((a, b) => {
 
-        let valA = sortState.key === 'status' ? getStatus(a) : a[sortState.key];
+        let valA = a[sortState.key];
 
-        let valB = sortState.key === 'status' ? getStatus(b) : b[sortState.key];
+        let valB = b[sortState.key];
 
         if (sortState.key === 'amount') {
 
@@ -1565,49 +1372,27 @@
 
 
 
-    // Update KPI Cards
-
+    // Update KPI Cards — Total Spend counts only vouchered (paid) entries,
+    // matching how the totals are summed in the source Google Sheet.
     function updateKPIs(rows) {
 
-      const totalSpend = rows.reduce((sum, r) => sum + r.amount, 0);
+      const paidRows = rows.filter(hasVoucher);
 
-      const uniquePOs = new Set(rows.map(r => r.po)).size;
+      const totalSpend = paidRows.reduce((sum, r) => sum + r.amount, 0);
 
-      const uniqueSuppliers = new Set(rows.map(r => r.supplier)).size;
+      const uniquePOs = new Set(paidRows.map(r => r.po)).size;
 
-      const paidRows = rows.filter(r => getStatus(r) === 'Vouchered / Paid');
-
-      const pendingRows = rows.filter(r => getStatus(r) === 'Pending Voucher');
-
-      const paidAmount = paidRows.reduce((sum, r) => sum + r.amount, 0);
-
-      const pendingAmount = pendingRows.reduce((sum, r) => sum + r.amount, 0);
-
-      const paidPct = totalSpend > 0 ? ((paidAmount / totalSpend) * 100).toFixed(1) : '0.0';
+      const uniqueSuppliers = new Set(paidRows.map(r => r.supplier)).size;
 
 
 
       document.getElementById('kpiTotalSpend').textContent = formatRM(totalSpend);
 
-      document.getElementById('kpiTotalRows').textContent = `${rows.length} line item${rows.length !== 1 ? 's' : ''}`;
+      document.getElementById('kpiTotalRows').textContent = `${paidRows.length} vouchered line item${paidRows.length !== 1 ? 's' : ''}`;
 
       document.getElementById('kpiUniquePOs').textContent = uniquePOs;
 
       document.getElementById('kpiSupplierCount').textContent = `${uniqueSuppliers} active supplier${uniqueSuppliers !== 1 ? 's' : ''}`;
-
-      document.getElementById('kpiPaidAmount').textContent = formatRM(paidAmount);
-
-      document.getElementById('kpiPaidPct').textContent = `${paidPct}% of filtered spend`;
-
-      document.getElementById('kpiPendingAmount').textContent = formatRM(pendingAmount);
-
-      document.getElementById('kpiPendingCount').textContent = `${pendingRows.length} pending item${pendingRows.length !== 1 ? 's' : ''}`;
-
-
-
-      document.getElementById('summaryPaid').textContent = formatRM(paidAmount);
-
-      document.getElementById('summaryPending').textContent = formatRM(pendingAmount);
 
     }
 
@@ -1813,76 +1598,6 @@
 
 
 
-      // 3. PO Payment Status (Doughnut)
-
-      const paidTotal = rows.filter(r => getStatus(r) === 'Vouchered / Paid').reduce((s, r) => s + r.amount, 0);
-
-      const pendingTotal = rows.filter(r => getStatus(r) === 'Pending Voucher').reduce((s, r) => s + r.amount, 0);
-
-
-
-      if (statusDoughnutChart) statusDoughnutChart.destroy();
-
-      const ctxStatus = document.getElementById('statusDoughnutChart').getContext('2d');
-
-      statusDoughnutChart = new Chart(ctxStatus, {
-
-        type: 'doughnut',
-
-        data: {
-
-          labels: ['Vouchered / Paid', 'Pending Voucher'],
-
-          datasets: [{
-
-            data: [paidTotal, pendingTotal],
-
-            backgroundColor: ['#15803D', '#B45309'],
-
-            borderColor: '#FFFFFF',
-
-            borderWidth: 3,
-
-            hoverOffset: 6
-
-          }]
-
-        },
-
-        options: {
-
-          responsive: true,
-
-          maintainAspectRatio: false,
-
-          cutout: '64%',
-
-          plugins: {
-
-            legend: {
-
-              position: 'bottom',
-
-              labels: { boxWidth: 12, padding: 14, font: { size: 12 } }
-
-            },
-
-            tooltip: {
-
-              callbacks: {
-
-                label: (ctx) => ` ${ctx.label}: ${formatRM(ctx.parsed)}`
-
-              }
-
-            }
-
-          }
-
-        }
-
-      });
-
     }
 
 
@@ -1899,7 +1614,7 @@
 
       if (rows.length === 0) {
 
-        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-gray-400 text-sm">No procurement records match your current filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-10 text-center text-gray-400 text-sm">No procurement records match your current filters.</td></tr>`;
 
         return;
 
@@ -1908,24 +1623,6 @@
 
 
       tbody.innerHTML = rows.map(row => {
-
-        const status = getStatus(row);
-
-        const isPaid = status === 'Vouchered / Paid';
-
-        const badge = isPaid
-
-          ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-statusPaid">Vouchered / Paid</span>`
-
-          : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-statusPending">Pending Voucher</span>`;
-
-        const actionBtn = isPaid
-
-          ? `<span class="text-xs text-gray-400">Cleared</span>`
-
-          : `<button onclick="openMarkPaid(${row.id})" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-50 text-statusPending border border-amber-200 hover:bg-statusPending hover:text-white transition cursor-pointer">Mark Paid</button>`;
-
-
 
         return `
 
@@ -1943,10 +1640,6 @@
 
             <td class="px-4 py-3 whitespace-nowrap font-mono text-xs ${row.voucher ? 'text-statusPaid font-semibold' : 'text-gray-400 italic'}">${row.voucher ? escapeHtml(row.voucher) : '—'}</td>
 
-            <td class="px-4 py-3 whitespace-nowrap">${badge}</td>
-
-            <td class="px-4 py-3 whitespace-nowrap text-right">${actionBtn}</td>
-
           </tr>
 
         `;
@@ -1963,9 +1656,11 @@
 
       const filtered = getFilteredData();
 
-      updateKPIs(filtered);
+      const paidRows = filtered.filter(hasVoucher); // charts + KPIs reflect vouchered spend only
 
-      updateCharts(filtered);
+      updateKPIs(paidRows);
+
+      updateCharts(paidRows);
 
       updateTable(filtered);
 
@@ -1973,47 +1668,7 @@
 
 
 
-    // Mark Paid Modal Handler
 
-    window.openMarkPaid = (id) => {
-
-      const row = procurementData.find(r => r.id === id);
-
-      if (!row) return;
-
-      activeMarkPaidId = id;
-
-      document.getElementById('markPaidSummary').textContent = `${row.po} • ${row.supplier} — ${row.item} (${formatRM(row.amount)})`;
-
-      document.getElementById('markPaidVoucherInput').value = '';
-
-      const modal = document.getElementById('markPaidModal');
-
-      modal.classList.remove('hidden');
-
-      modal.classList.add('flex');
-
-      document.getElementById('markPaidVoucherInput').focus();
-
-    };
-
-
-
-    function closeMarkPaidModal() {
-
-      const modal = document.getElementById('markPaidModal');
-
-      modal.classList.add('hidden');
-
-      modal.classList.remove('flex');
-
-      activeMarkPaidId = null;
-
-    }
-
-
-
-    // Add Entry Modal Helpers
 
     function openAddModal() {
 
@@ -2049,7 +1704,7 @@
 
       const rows = getFilteredData();
 
-      const headers = ['Date', 'Supplier Name', 'Description Item', 'Amount (RM)', 'PO Number', 'Voucher Number', 'Payment Status'];
+      const headers = ['Date', 'Supplier Name', 'Description Item', 'Amount (RM)', 'PO Number', 'Voucher Number'];
 
       const csvLines = [
 
@@ -2067,9 +1722,7 @@
 
           r.po,
 
-          r.voucher || '',
-
-          getStatus(r)
+          r.voucher || ''
 
         ].join(','))
 
@@ -2111,35 +1764,7 @@
 
 
 
-    // Status Pills
 
-    document.querySelectorAll('.status-pill').forEach(btn => {
-
-      btn.addEventListener('click', () => {
-
-        currentStatusFilter = btn.dataset.status;
-
-        document.querySelectorAll('.status-pill').forEach(b => {
-
-          b.classList.remove('bg-slateNavy', 'text-white');
-
-          b.classList.add('bg-gray-100', 'text-gray-700');
-
-        });
-
-        btn.classList.remove('bg-gray-100', 'text-gray-700');
-
-        btn.classList.add('bg-slateNavy', 'text-white');
-
-        renderDashboard();
-
-      });
-
-    });
-
-
-
-    // Reset Filters
 
     document.getElementById('resetFiltersBtn').addEventListener('click', () => {
 
@@ -2148,22 +1773,6 @@
       document.getElementById('supplierFilter').value = 'ALL';
 
       document.getElementById('searchInput').value = '';
-
-      currentStatusFilter = 'ALL';
-
-      document.querySelectorAll('.status-pill').forEach(b => {
-
-        b.classList.remove('bg-slateNavy', 'text-white');
-
-        b.classList.add('bg-gray-100', 'text-gray-700');
-
-      });
-
-      const allBtn = document.querySelector('.status-pill[data-status="ALL"]');
-
-      allBtn.classList.remove('bg-gray-100', 'text-gray-700');
-
-      allBtn.classList.add('bg-slateNavy', 'text-white');
 
       renderDashboard();
 
@@ -2242,38 +1851,6 @@
       persistData();
 
       showToast(`Added ${newEntry.po} (${formatRM(newEntry.amount)})`);
-
-    });
-
-
-
-    // Mark Paid Modal Events
-
-    document.getElementById('closeMarkPaidBtn').addEventListener('click', closeMarkPaidModal);
-
-    document.getElementById('cancelMarkPaidBtn').addEventListener('click', closeMarkPaidModal);
-
-    document.getElementById('markPaidForm').addEventListener('submit', (e) => {
-
-      e.preventDefault();
-
-      const voucher = document.getElementById('markPaidVoucherInput').value.trim();
-
-      const row = procurementData.find(r => r.id === activeMarkPaidId);
-
-      if (row && voucher) {
-
-        row.voucher = voucher;
-
-        closeMarkPaidModal();
-
-        renderDashboard();
-
-        persistData();
-
-        showToast(`${row.po} marked as Paid (${voucher})`);
-
-      }
 
     });
 
