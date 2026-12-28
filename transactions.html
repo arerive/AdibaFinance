@@ -223,9 +223,16 @@
           voucher: String(get(canonIdx.voucher)).trim()
         };
         extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
-        const labelHit = r.some(c => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(c == null ? '' : c).trim()));
+        // A row only counts as a grand-total/summary row when it has NO real
+        // transaction content: no supplier, no item, no PO, no date — some
+        // cell is just the word TOTAL/JUMLAH/SUM. Real records (even with an
+        // empty date/PO, or a DEPARTMENT named "TOTAL") are always kept.
+        const isLabelCell = (v) => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(v == null ? '' : v).trim());
+        const labelHit = r.some(isLabelCell);
         const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
-        if (labelHit && rec.po === '' && !hasRealDate) rec.isSummary = true;
+        const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
+        const noItem = rec.item === '' || isLabelCell(rec.item);
+        if (labelHit && rec.po === '' && !hasRealDate && noSupplier && noItem) rec.isSummary = true;
         out.push(rec);
       }
       return out;
