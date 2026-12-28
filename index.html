@@ -617,9 +617,9 @@
 
           <div>
 
-            <label for="newDate" class="block text-xs font-semibold text-gray-600 mb-1">Date *</label>
+            <label for="newDate" class="block text-xs font-semibold text-gray-600 mb-1">Date * (dd/mm/yyyy)</label>
 
-            <input id="newDate" type="date" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <input id="newDate" type="text" inputmode="numeric" required placeholder="dd/mm/yyyy" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
           </div>
 
@@ -705,9 +705,9 @@
 
           <div>
 
-            <label for="editDate" class="block text-xs font-semibold text-gray-600 mb-1">Date</label>
+            <label for="editDate" class="block text-xs font-semibold text-gray-600 mb-1">Date (dd/mm/yyyy)</label>
 
-            <input id="editDate" type="date" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <input id="editDate" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
           </div>
 
@@ -749,9 +749,9 @@
 
           <div>
 
-            <label for="editDeliveryDate" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date</label>
+            <label for="editDeliveryDate" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy)</label>
 
-            <input id="editDeliveryDate" type="date" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <input id="editDeliveryDate" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
           </div>
 
@@ -1370,14 +1370,14 @@
       if (!row) return;
       activeEditId = id;
       document.getElementById('editIdLabel').textContent = '#' + String(row.id);
-      document.getElementById('editDate').value = row.date || '';
+      document.getElementById('editDate').value = formatDateDisplay(row.date || '');
       document.getElementById('editSupplier').value = row.supplier || '';
       document.getElementById('editItem').value = row.item || '';
       document.getElementById('editDepartment').value = row.department || '';
       document.getElementById('editAmount').value = row.amount != null ? row.amount : '';
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
-      document.getElementById('editDeliveryDate').value = row.deliveryDate || '';
+      document.getElementById('editDeliveryDate').value = formatDateDisplay(row.deliveryDate || '');
       const modal = document.getElementById('editEntryModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1421,14 +1421,19 @@
       e.preventDefault();
       const row = procurementData.find(r => String(r.id) === String(activeEditId));
       if (!row) { closeEditModal(); return; }
-      row.date = document.getElementById('editDate').value;
+      const dateIso = toIsoDate(document.getElementById('editDate').value.trim());
+      const delIso = toIsoDate(document.getElementById('editDeliveryDate').value.trim());
+      const okDate = document.getElementById('editDate').value.trim() === '' || /^\d{4}-\d{2}-\d{2}$/.test(dateIso);
+      const okDel = document.getElementById('editDeliveryDate').value.trim() === '' || /^\d{4}-\d{2}-\d{2}$/.test(delIso);
+      if (!okDate || !okDel) { showToast('Dates must be dd/mm/yyyy, e.g. 28/12/2026'); return; }
+      row.date = dateIso;
+      row.deliveryDate = delIso;
       row.supplier = document.getElementById('editSupplier').value.trim();
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
       row.amount = parseFloat(document.getElementById('editAmount').value) || 0;
       row.po = document.getElementById('editPo').value.trim();
       row.voucher = document.getElementById('editVoucher').value.trim();
-      row.deliveryDate = document.getElementById('editDeliveryDate').value;
       closeEditModal();
       persistData();
       populateFilters();
@@ -2098,7 +2103,7 @@
 
       const modal = document.getElementById('addEntryModal');
 
-      document.getElementById('newDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('newDate').value = formatDateDisplay(new Date().toISOString().slice(0, 10));
 
       modal.classList.remove('hidden');
 
@@ -2252,11 +2257,14 @@
 
       e.preventDefault();
 
+      const newDateIso = toIsoDate(document.getElementById('newDate').value.trim());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDateIso)) { showToast('Date must be dd/mm/yyyy, e.g. 28/12/2026'); return; }
+
       const newEntry = {
 
         id: Date.now(),
 
-        date: document.getElementById('newDate').value,
+        date: newDateIso,
 
         supplier: document.getElementById('newSupplier').value.trim(),
 
