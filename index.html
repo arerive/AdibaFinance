@@ -237,11 +237,6 @@
 
 
 
-        <!-- Payment Status Pills -->
-
-        <div class="lg:col-span-3">
-
-
         <!-- Reset Button -->
 
         <div class="lg:col-span-1 flex lg:justify-end">
@@ -372,7 +367,7 @@
 
       </div>
 
-
+    </section>
 
     <!-- Interactive Transactions Table -->
 
@@ -655,15 +650,19 @@
       const icon = document.getElementById('dataSourceIcon');
       const text = document.getElementById('dataSourceText');
       if (!banner || !box) return;
-      const n = dataRecordsOnly().length;
-      const total = dataRecordsOnly().reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const all = dataRecordsOnly();
+      const paidRows = all.filter(hasVoucher);
+      const n = paidRows.length;
+      const total = paidRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const unvouchered = all.length - paidRows.length;
+      const unvNote = unvouchered > 0 ? (' · ' + unvouchered + ' row' + (unvouchered !== 1 ? 's' : '') + ' without voucher excluded') : '';
       const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
       const tab = lastSheetTab ? (' · tab “' + lastSheetTab + '”') : '';
       const styles = {
         sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
-                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + unvNote + time },
         local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
-                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + unvNote + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right).' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
