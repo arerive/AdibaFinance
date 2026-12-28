@@ -426,11 +426,14 @@
 
         </div>
 
-        <div class="relative h-64 w-full">
+        <div class="relative h-64 w-full hidden sm:block">
 
           <canvas id="supplierBarChart"></canvas>
 
         </div>
+
+        <!-- Mobile: ranked list instead of the canvas (no clipped labels) -->
+        <div id="supplierListMobile" class="sm:hidden"></div>
 
       </div>
 
@@ -1497,6 +1500,40 @@
       }
     };
 
+    // Mobile supplier list: rank, full (wrapping) name, share bar, amount.
+    function renderSupplierMobile(entries) {
+      const wrap = document.getElementById('supplierListMobile');
+      if (!wrap) return;
+      if (!entries.length) {
+        wrap.innerHTML = '<p class="py-6 text-center text-sm text-gray-400">No supplier data.</p>';
+        return;
+      }
+      const max = entries[0][1] || 1;
+      wrap.innerHTML = entries.map(([name, amount], i) => {
+        const pct = Math.max(2, Math.round((amount / max) * 100));
+        return `
+          <div class="flex items-center gap-3 py-2.5 border-b border-gray-100 last:border-b-0">
+
+            <span class="shrink-0 w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-xs font-bold flex items-center justify-center">${i + 1}</span>
+
+            <div class="min-w-0 flex-1">
+
+              <p class="text-sm font-medium text-slateNavy break-words leading-snug">${escapeHtml(name)}</p>
+
+              <div class="mt-1.5 h-1.5 w-full rounded-full bg-gray-100 overflow-hidden">
+
+                <div class="h-full rounded-full bg-brandTeal" style="width:${pct}%"></div>
+
+              </div>
+
+            </div>
+
+            <span class="shrink-0 text-sm font-semibold text-slateNavy whitespace-nowrap">${compactRM(amount)}</span>
+
+          </div>`;
+      }).join('');
+    }
+
     function updateCharts(rows) {
 
       // 1. Monthly Spend Trend
@@ -1618,6 +1655,8 @@
       const supplierValues = supplierEntries.map(e => e[1]);
 
 
+
+      renderSupplierMobile(supplierEntries);
 
       if (supplierBarChart) supplierBarChart.destroy();
 
