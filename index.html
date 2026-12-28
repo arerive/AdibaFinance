@@ -257,7 +257,7 @@
 
     <!-- KPI Cards -->
 
-    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <section>
 
       <!-- Total Spend -->
 
@@ -287,31 +287,6 @@
 
 
 
-      <!-- Total Unique POs -->
-
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-slateNavy">
-
-        <div class="flex items-center justify-between">
-
-          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Unique POs</p>
-
-          <span class="p-2 rounded-lg bg-gray-100 text-slateNavy">
-
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-
-            </svg>
-
-          </span>
-
-        </div>
-
-        <p id="kpiUniquePOs" class="mt-2 text-2xl font-bold text-slateNavy">0</p>
-
-        <p id="kpiSupplierCount" class="mt-1 text-xs text-gray-500">0 active suppliers</p>
-
-      </div>
 
 
 
@@ -651,18 +626,15 @@
       const text = document.getElementById('dataSourceText');
       if (!banner || !box) return;
       const all = dataRecordsOnly();
-      const paidRows = all.filter(hasVoucher);
-      const n = paidRows.length;
-      const total = paidRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-      const unvouchered = all.length - paidRows.length;
-      const unvNote = unvouchered > 0 ? (' · ' + unvouchered + ' row' + (unvouchered !== 1 ? 's' : '') + ' without voucher excluded') : '';
+      const n = all.length;
+      const total = all.reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
       const tab = lastSheetTab ? (' · tab “' + lastSheetTab + '”') : '';
       const styles = {
         sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
-                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + unvNote + time },
+                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
-                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + unvNote + time },
+                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right).' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
@@ -1177,8 +1149,6 @@
 
     // Helpers
 
-    const hasVoucher = (row) => !!(row.voucher && row.voucher.trim() !== '');
-
     const getMonthYear = (dateStr) => dateStr.slice(0, 7); // YYYY-MM
 
     const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1314,27 +1284,16 @@
 
 
 
-    // Update KPI Cards — Total Spend counts only vouchered (paid) entries,
-    // matching how the totals are summed in the source Google Sheet.
+    // Update KPI Cards — Total Spend is the plain sum of the TOTAL column
+    // across every data row (summary rows excluded). The PO column is ignored
+    // for all sums, exactly as in the source Google Sheet.
     function updateKPIs(rows) {
 
-      const paidRows = rows.filter(hasVoucher);
-
-      const totalSpend = paidRows.reduce((sum, r) => sum + r.amount, 0);
-
-      const uniquePOs = new Set(paidRows.map(r => r.po)).size;
-
-      const uniqueSuppliers = new Set(paidRows.map(r => r.supplier)).size;
-
-
+      const totalSpend = rows.reduce((sum, r) => sum + r.amount, 0);
 
       document.getElementById('kpiTotalSpend').textContent = formatRM(totalSpend);
 
-      document.getElementById('kpiTotalRows').textContent = `${paidRows.length} vouchered line item${paidRows.length !== 1 ? 's' : ''}`;
-
-      document.getElementById('kpiUniquePOs').textContent = uniquePOs;
-
-      document.getElementById('kpiSupplierCount').textContent = `${uniqueSuppliers} active supplier${uniqueSuppliers !== 1 ? 's' : ''}`;
+      document.getElementById('kpiTotalRows').textContent = `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
 
     }
 
@@ -1598,11 +1557,9 @@
 
       const filtered = getFilteredData();
 
-      const paidRows = filtered.filter(hasVoucher); // charts + KPIs reflect vouchered spend only
+      updateKPIs(filtered); // total = plain sum of the TOTAL column
 
-      updateKPIs(paidRows);
-
-      updateCharts(paidRows);
+      updateCharts(filtered);
 
       updateTable(filtered);
 
