@@ -854,15 +854,23 @@
 
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
-      return list.map((r, i) => ({
-        id: r.id != null ? r.id : Date.now() + i,
-        date: String(r.date || ''),
-        supplier: String(r.supplier || ''),
-        item: String(r.item || ''),
-        amount: parseFloat(r.amount) || 0,
-        po: String(r.po || ''),
-        voucher: r.voucher != null ? String(r.voucher) : ''
-      }));
+      return list.map((r, i) => {
+        const rec = {
+          id: r.id != null ? r.id : Date.now() + i,
+          date: String(r.date || ''),
+          supplier: String(r.supplier || ''),
+          item: String(r.item || ''),
+          amount: parseFloat(r.amount) || 0,
+          po: String(r.po || ''),
+          voucher: r.voucher != null ? String(r.voucher) : ''
+        };
+        // Preserve any extra columns (e.g. DEPARTMENT, ACCOUNT CODE, DELIVERY
+        // DATE read from a connected Google Sheet) so saves don't lose them.
+        Object.keys(r).forEach(k => {
+          if (!(k in rec)) rec[k] = r[k];
+        });
+        return rec;
+      });
     }
 
     // Load the dataset. Priority: Google Sheet (if configured) -> local API
@@ -990,59 +998,134 @@
       return res.json();
     }
 
-    // Turn sheet rows (header row + data) into dashboard records.
+    // Canonical alias map: any of these header names (case, spaces and
+    // punctuation ignored) map to the dashboard's canonical fields, so sheets
+    // using TOTAL / PO NUMBER / VOUCHER NUMBER etc. work out of the box.
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id',
+      date: 'date', entrydate: 'date',
+      supplier: 'supplier', suppliername: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      po: 'po', ponumber: 'po', pono: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+    };
+
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // Convert a cell that may be a Google-serial date number or a locale date
+    // string (e.g. 28/12/2026) into ISO yyyy-MM-dd. Ambiguous day/month values
+    // are treated day-first (Malaysian convention).
+    function toIsoDate(v) {
+      if (v == null || v === '') return '';
+      if (typeof v === 'number' && isFinite(v)) {
+        const d = new Date(Math.round((v - 25569) * 86400000)); // Sheets serial -> epoch
+        return d.toISOString().slice(0, 10);
+      }
+      const s = String(v).trim();
+      let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+      m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
+      if (m) {
+        let a = parseInt(m[1], 10), b = parseInt(m[2], 10), y = parseInt(m[3], 10);
+        if (y < 100) y += 2000;
+        let day = a, month = b;
+        if (a <= 12 && b > 12) { month = a; day = b; } // month-first (e.g. 12/28/2026)
+        return y + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      }
+      return s;
+    }
+
+    // Parse an amount cell that may be a number or formatted text ("1,450.00").
+    function parseAmount(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    // Turn sheet rows (header row + data) into dashboard records. Headers are
+    // matched via HEADER_ALIASES; columns with no dashboard equivalent
+    // (DEPARTMENT, ACCOUNT CODE, DELIVERY DATE, ...) are kept verbatim on the
+    // record so they are written back untouched when the dashboard saves.
     function sheetRowsToRecords(rows) {
       if (!rows.length) return [];
-      const headers = rows[0].map(h => String(h == null ? '' : h).trim().toLowerCase());
-      const col = n => headers.indexOf(n);
-      const iId = col('id'), iDate = col('date'), iSup = col('supplier'), iItem = col('item'), iAmt = col('amount'), iPo = col('po'), iVch = col('voucher');
-      if (iDate < 0 && iPo < 0 && iSup < 0) return []; // not our column layout
+      const headerRow = rows[0];
+      const canonIdx = {}; // canonical field -> column index
+      const extraCols = []; // { index, name }
+      headerRow.forEach((h, idx) => {
+        const key = HEADER_ALIASES[normHeader(h)];
+        if (key) {
+          if (canonIdx[key] == null) canonIdx[key] = idx;
+        } else if (String(h == null ? '' : h).trim() !== '') {
+          extraCols.push({ index: idx, name: String(h) });
+        }
+      });
+      if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return []; // not our layout
       const out = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
-        const get = j => (j >= 0 && r[j] != null) ? String(r[j]) : '';
-        out.push({
-          id: get(iId) === '' ? i : get(iId),
-          date: get(iDate).trim(),
-          supplier: get(iSup).trim(),
-          item: get(iItem).trim(),
-          amount: parseFloat(get(iAmt).replace(/,/g, '')) || 0,
-          po: get(iPo).trim(),
-          voucher: get(iVch).trim()
-        });
+        const get = j => (j != null && j >= 0 && r[j] != null) ? r[j] : '';
+        const rec = {
+          id: String(get(canonIdx.id)).trim() === '' ? i : get(canonIdx.id),
+          date: toIsoDate(get(canonIdx.date)),
+          supplier: String(get(canonIdx.supplier)).trim(),
+          item: String(get(canonIdx.item)).trim(),
+          amount: parseAmount(get(canonIdx.amount)),
+          po: String(get(canonIdx.po)).trim(),
+          voucher: String(get(canonIdx.voucher)).trim()
+        };
+        extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
+        out.push(rec);
       }
       return out;
     }
 
-    // Read every record from the selected Google Sheet (first tab).
+    // Read every record from the selected Google Sheet (first tab). Dates are
+    // requested as formatted strings so they round-trip cleanly.
     async function readGoogleSheet() {
       const id = googleSheetId();
       if (!id) throw new Error('No Google Sheet selected');
       const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
       const title = meta.sheets[0].properties.title;
-      const data = await sheetsApi('GET', id + '/values/' + encodeURIComponent(title) + '!A1:Z10000');
+      const data = await sheetsApi('GET', id + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
       return { title: title, records: sheetRowsToRecords(data.values || []) };
     }
 
-    // Replace the content of the selected Google Sheet's first tab.
+    // Replace the content of the selected Google Sheet's first tab while
+    // keeping the sheet's own header row — its names, column order, formatting
+    // and any extra columns (DEPARTMENT, ACCOUNT CODE, DELIVERY DATE, ...) —
+    // so nothing is lost when the dashboard saves.
     async function writeGoogleSheet(records) {
       const id = googleSheetId();
       if (!id) throw new Error('No Google Sheet selected');
       const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
       const title = meta.sheets[0].properties.title;
       const range = encodeURIComponent(title);
+      // Discover the existing header row so the column layout is preserved.
+      let headers = SHEET_HEADERS.slice();
+      try {
+        const cur = await sheetsApi('GET', id + '/values/' + range + '!A1:ZZ1');
+        if (cur.values && cur.values[0]) {
+          const row = cur.values[0].map(h => (h == null ? '' : String(h)));
+          while (row.length && row[row.length - 1].trim() === '') row.pop();
+          if (row.length && row.some(h => h.trim() !== '')) headers = row;
+        }
+      } catch (e) { /* empty sheet — fall back to canonical headers */ }
+      const rows = [headers].concat(records.map(r => headers.map(h => {
+        const canon = HEADER_ALIASES[normHeader(h)];
+        if (canon === 'id') return r.id != null ? r.id : '';
+        if (canon === 'date') return r.date || '';
+        if (canon === 'supplier') return r.supplier || '';
+        if (canon === 'item') return r.item || '';
+        if (canon === 'amount') return Number(r.amount) || 0;
+        if (canon === 'po') return r.po || '';
+        if (canon === 'voucher') return r.voucher || '';
+        const v = r[h]; // preserved extra column (DEPARTMENT, ACCOUNT CODE, ...)
+        return v != null ? v : '';
+      })));
       await sheetsApi('POST', id + '/values/' + range + '!A1:Z100000:clear', {});
-      const values = [SHEET_HEADERS].concat(records.map(r => [
-        r.id != null ? r.id : '',
-        r.date || '',
-        r.supplier || '',
-        r.item || '',
-        Number(r.amount) || 0,
-        r.po || '',
-        r.voucher || ''
-      ]));
-      await sheetsApi('PUT', id + '/values/' + range + '!A1?valueInputOption=RAW', { values: values });
+      await sheetsApi('PUT', id + '/values/' + range + '!A1?valueInputOption=USER_ENTERED', { values: rows });
     }
 
     // Open the Google Picker so the user can choose a spreadsheet from Drive.

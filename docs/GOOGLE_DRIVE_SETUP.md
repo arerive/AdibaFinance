@@ -30,15 +30,32 @@ back into the Sheet. No server, no Apps Script deployment needed.
 
 ## 3. Sheet layout
 
-The dashboard uses the **first tab** of the chosen spreadsheet:
+The dashboard uses the **first tab** of the chosen spreadsheet. Header names are
+matched **flexibly** — any of these spellings work (case, spaces and punctuation
+are ignored):
 
-| id | date       | supplier          | item                        | amount | po           | voucher     |
-|----|------------|-------------------|-----------------------------|--------|--------------|-------------|
-| 1  | 2026-07-03 | TechNova Sdn Bhd  | Laser Printer Maintenance   | 1450   | PO-2026-1001 | VCH-2607-01 |
-| 2  | 2026-07-10 | Apex Office Supply| A4 Paper (50 Reams)         | 725    | PO-2026-1002 | VCH-2607-02 |
+| Dashboard field | Accepted header names |
+|---|---|
+| id | `ID`, `NO` |
+| date | `DATE`, `ENTRY DATE` |
+| supplier | `SUPPLIER`, `SUPPLIER NAME` |
+| item | `ITEM`, `DESCRIPTION ITEM`, `DESCRIPTION` |
+| amount | `TOTAL`, `AMOUNT`, `AMOUNT (RM)`, `TOTAL (RM)` |
+| po | `PO NUMBER`, `PO`, `PO NO` |
+| voucher | `VOUCHER NUMBER`, `VOUCHER`, `VOUCHER NO` |
 
-- Column names in row 1 are matched case-insensitively; missing `voucher`
-  (or an empty one) = **Pending Voucher**.
+So a sheet like `ID | DATE | SUPPLIER | ITEM | DEPARTMENT | ACCOUNT CODE | TOTAL | PO NUMBER | VOUCHER NUMBER | DELIVERY DATE` works as-is.
+
+**Extra columns are safe**: any column that is not one of the fields above
+(e.g. `DEPARTMENT`, `ACCOUNT CODE`, `DELIVERY DATE`) is preserved untouched —
+the dashboard keeps its values and writes them back on every save. New rows
+added from the dashboard simply leave those columns blank until you fill them
+in Google Sheets.
+
+- Empty `voucher` (or an empty `VOUCHER NUMBER`) = **Pending Voucher**.
+- Dates may be real date cells or text; several formats are recognised
+  (`2026-07-03`, `28/12/2026`, `12/28/2026`, Google date serials).
+- Amounts may be plain numbers or formatted text (`1,450.00`).
 - If the Sheet is empty, click **Push current data to sheet** in the modal to
   seed it with everything currently in the table.
 
