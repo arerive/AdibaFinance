@@ -102,6 +102,18 @@
 
       <div class="flex items-center gap-2 sm:gap-3">
 
+        <button id="refreshDataBtn" title="Re-read data from the connected source (Google Sheet or local data file)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+
+          </svg>
+
+          Refresh
+
+        </button>
+
         <button id="googleDriveBtn" title="Connect to Google Drive and choose the data Sheet" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -1193,6 +1205,53 @@
       showToast('Disconnected from Google Drive');
     }
 
+    // ---- Data refresh (manual button + auto-sync) ----
+
+    let lastSyncedAt = null;
+
+    function anyModalOpen() {
+      return ['addEntryModal', 'markPaidModal', 'googleDriveModal'].some(id => {
+        const m = document.getElementById(id);
+        return m && !m.classList.contains('hidden');
+      });
+    }
+
+    function updateSyncStatus() {
+      const btn = document.getElementById('refreshDataBtn');
+      if (btn && lastSyncedAt) {
+        btn.title = 'Re-read data from the connected source. Last synced ' + lastSyncedAt.toLocaleTimeString();
+      }
+    }
+
+    // Re-read the current data source (Google Sheet when connected, otherwise
+    // the local API / JSON) and re-render. Existing filter selections and the
+    // active status pill survive: populateFilters() preserves them.
+    async function refreshData(silent) {
+      try {
+        await loadData();
+        populateFilters();
+        renderDashboard();
+        lastSyncedAt = new Date();
+        updateSyncStatus();
+        if (!silent) {
+          showToast(isGoogleConnected() ? 'Refreshed from Google Sheet' : 'Data refreshed');
+        }
+      } catch (e) {
+        console.warn('Refresh failed:', e);
+        if (!silent) showToast('Refresh failed — see console');
+      }
+    }
+
+    // Auto-sync: when a Google Sheet is connected, re-read it every 60s while
+    // the tab is visible and no dialog is open, so manual edits made directly
+    // in Google Sheets show up on their own.
+    setInterval(() => {
+      if (!isGoogleConnected()) return;
+      if (document.visibilityState !== 'visible') return;
+      if (anyModalOpen()) return;
+      refreshData(true);
+    }, 60000);
+
 
 
     // App State
@@ -2072,12 +2131,15 @@
     document.getElementById('gdConnectBtn').addEventListener('click', connectGoogleFlow);
     document.getElementById('gdPushBtn').addEventListener('click', pushToGoogleSheet);
     document.getElementById('gdDisconnectBtn').addEventListener('click', disconnectGoogle);
+    document.getElementById('refreshDataBtn').addEventListener('click', () => refreshData(false));
 
     // Initialize on load
 
     window.addEventListener('DOMContentLoaded', async () => {
 
       await loadData();
+
+      lastSyncedAt = new Date();
 
       updateGoogleButton();
 
