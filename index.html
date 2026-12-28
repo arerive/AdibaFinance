@@ -8,7 +8,7 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <title>Procurement & Voucher Spend Dashboard</title>
+  <title>Finance Database System</title>
 
   <!-- Google Fonts: Inter -->
 
@@ -111,7 +111,7 @@
 
   <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
 
       <div class="flex items-center gap-3">
 
@@ -127,9 +127,7 @@
 
         <div>
 
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Procurement &amp; Voucher Spend Dashboard</h1>
-
-          <p class="text-xs text-gray-300">Live PO Tracking, Supplier Spend &amp; Voucher Reconciliation (MYR / RM)</p>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Finance Database System</h1>
 
         </div>
 
@@ -137,7 +135,7 @@
 
 
 
-      <div class="flex items-center gap-2 sm:gap-3">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
 
         <button id="refreshDataBtn" title="Re-read data from the connected source (Google Sheet or local data file)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
@@ -245,6 +243,22 @@
           <select id="supplierFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
 
             <option value="ALL">All Suppliers</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Department Filter -->
+
+        <div class="lg:col-span-2">
+
+          <label for="departmentFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Department</label>
+
+          <select id="departmentFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Departments</option>
 
           </select>
 
@@ -436,13 +450,15 @@
         <table class="w-full table-fixed divide-y divide-gray-200 text-sm">
 
           <colgroup>
-            <col style="width:6%" />
+            <col style="width:5%" />
+            <col style="width:10%" />
+            <col style="width:16%" />
+            <col style="width:18%" />
             <col style="width:11%" />
-            <col style="width:21%" />
-            <col style="width:26%" />
+            <col style="width:10%" />
             <col style="width:12%" />
-            <col style="width:13%" />
-            <col style="width:11%" />
+            <col style="width:9%" />
+            <col style="width:9%" />
           </colgroup>
 
           <thead class="bg-gray-50">
@@ -457,11 +473,15 @@
 
               <th data-sort="item" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Description Item <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
+              <th data-sort="department" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Department <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
               <th data-sort="amount" class="sort-header px-2.5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Amount (RM) <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
               <th data-sort="po" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="voucher" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Voucher Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="voucher" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Voucher No. <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="deliveryDate" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Delivery Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
             </tr>
 
@@ -687,7 +707,9 @@
           item: String(r.item || ''),
           amount: parseFloat(r.amount) || 0,
           po: String(r.po || ''),
-          voucher: r.voucher != null ? String(r.voucher) : ''
+          voucher: r.voucher != null ? String(r.voucher) : '',
+          department: String(r.department || ''),
+          deliveryDate: String(r.deliveryDate || '')
         };
         // Preserve any extra columns (e.g. DEPARTMENT, ACCOUNT CODE, DELIVERY
         // DATE read from a connected Google Sheet) so saves don't lose them.
@@ -866,6 +888,8 @@
       supplier: 'supplier', suppliername: 'supplier',
       item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      department: 'department', dept: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
       po: 'po', ponumber: 'po', pono: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
     };
@@ -938,9 +962,11 @@
           date: toIsoDate(get(canonIdx.date)),
           supplier: String(get(canonIdx.supplier)).trim(),
           item: String(get(canonIdx.item)).trim(),
+          department: String(get(canonIdx.department)).trim(),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
-          voucher: String(get(canonIdx.voucher)).trim()
+          voucher: String(get(canonIdx.voucher)).trim(),
+          deliveryDate: toIsoDate(get(canonIdx.deliveryDate))
         };
         extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
         // Summary rows (GRAND TOTAL / TOTAL / JUMLAH / SUBTOTAL) are kept so
@@ -1000,6 +1026,8 @@
         if (canon === 'supplier') return r.supplier || '';
         if (canon === 'item') return r.item || '';
         if (canon === 'amount') return Number(r.amount) || 0;
+        if (canon === 'department') return r.department || '';
+        if (canon === 'deliveryDate') return r.deliveryDate || '';
         if (canon === 'po') return r.po || '';
         if (canon === 'voucher') return r.voucher || '';
         const v = r[h]; // preserved extra column (DEPARTMENT, ACCOUNT CODE, ...)
@@ -1283,10 +1311,14 @@
 
 
 
+      const departmentSelect = document.getElementById('departmentFilter');
+      const prevDepartment = departmentSelect.value;
       const dataRecords = procurementData.filter(r => !r.isSummary);
       const months = [...new Set(dataRecords.map(r => getMonthYear(r.date)))].sort();
 
       const suppliers = [...new Set(dataRecords.map(r => r.supplier))].sort();
+
+      const departments = [...new Set(dataRecords.map(r => (r.department || '').trim()).filter(Boolean))].sort();
 
 
 
@@ -1302,9 +1334,14 @@
 
 
 
+      departmentSelect.innerHTML = '<option value="ALL">All Departments</option>' +
+        departments.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+
       if (months.includes(prevMonth)) monthSelect.value = prevMonth;
 
       if (suppliers.includes(prevSupplier)) supplierSelect.value = prevSupplier;
+
+      if (departments.includes(prevDepartment)) departmentSelect.value = prevDepartment;
 
     }
 
@@ -1318,6 +1355,8 @@
 
       const supplierVal = document.getElementById('supplierFilter').value;
 
+      const deptVal = document.getElementById('departmentFilter').value;
+
       const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
 
 
@@ -1329,6 +1368,8 @@
         if (monthVal !== 'ALL' && getMonthYear(row.date) !== monthVal) return false;
 
         if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
+
+        if (deptVal !== 'ALL' && (row.department || '') !== deptVal) return false;
 
         if (searchVal) {
 
@@ -1676,7 +1717,7 @@
 
       if (rows.length === 0) {
 
-        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
 
         return;
 
@@ -1698,11 +1739,15 @@
 
             <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.item)}</td>
 
+            <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.department || '')}</td>
+
             <td class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(row.amount)}</td>
 
             <td class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(row.po)}</td>
 
             <td class="px-2.5 py-2.5 font-mono text-xs break-words ${row.voucher ? 'text-statusPaid font-semibold' : 'text-gray-400 italic'}">${row.voucher ? escapeHtml(row.voucher) : '—'}</td>
+
+            <td class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(row.deliveryDate))}</td>
 
           </tr>
 
@@ -1766,7 +1811,7 @@
 
       const rows = getFilteredData();
 
-      const headers = ['ID', 'Date', 'Supplier Name', 'Description Item', 'Amount (RM)', 'PO Number', 'Voucher Number'];
+      const headers = ['ID', 'Date', 'Supplier Name', 'Description Item', 'Department', 'Amount (RM)', 'PO Number', 'Voucher Number', 'Delivery Date'];
 
       const csvLines = [
 
@@ -1786,7 +1831,9 @@
 
           r.po,
 
-          r.voucher || ''
+          r.voucher || '',
+
+          r.deliveryDate || ''
 
         ].join(','))
 

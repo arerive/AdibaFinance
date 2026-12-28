@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>All Transactions | Procurement &amp; Voucher Spend Dashboard</title>
+  <title>Transactions — Finance Database System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -67,10 +67,9 @@
 
 
   <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
       <div>
-        <h1 class="text-lg sm:text-xl font-bold tracking-tight">All Transactions</h1>
-        <p class="text-xs text-gray-300">Every record from your connected Google Sheet</p>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">Finance Database System — All Transactions</h1>
       </div>
       <a href="./" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -103,13 +102,15 @@
       <div class="overflow-hidden">
         <table class="w-full table-fixed divide-y divide-gray-200 text-sm">
           <colgroup>
-            <col style="width:6%" />
+            <col style="width:5%" />
+            <col style="width:10%" />
+            <col style="width:16%" />
+            <col style="width:18%" />
             <col style="width:11%" />
-            <col style="width:21%" />
-            <col style="width:26%" />
+            <col style="width:10%" />
             <col style="width:12%" />
-            <col style="width:13%" />
-            <col style="width:11%" />
+            <col style="width:9%" />
+            <col style="width:9%" />
           </colgroup>
           <thead class="bg-gray-50">
             <tr>
@@ -117,9 +118,11 @@
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Date</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Supplier Name</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Description Item</th>
+              <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Department</th>
               <th class="px-2.5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Amount (RM)</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">PO Number</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Voucher No.</th>
+              <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Delivery Date</th>
             </tr>
           </thead>
           <tbody id="txBody" class="divide-y divide-gray-100 bg-white"></tbody>
@@ -205,6 +208,8 @@
       supplier: 'supplier', suppliername: 'supplier',
       item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      department: 'department', dept: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
       po: 'po', ponumber: 'po', pono: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
     };
@@ -265,9 +270,11 @@
           date: toIsoDate(get(canonIdx.date)),
           supplier: String(get(canonIdx.supplier)).trim(),
           item: String(get(canonIdx.item)).trim(),
+          department: String(get(canonIdx.department)).trim(),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
-          voucher: String(get(canonIdx.voucher)).trim()
+          voucher: String(get(canonIdx.voucher)).trim(),
+          deliveryDate: toIsoDate(get(canonIdx.deliveryDate))
         };
         extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
         // A row only counts as a grand-total/summary row when it has NO real
@@ -295,7 +302,9 @@
           item: String(r.item || ''),
           amount: parseFloat(r.amount) || 0,
           po: String(r.po || ''),
-          voucher: r.voucher != null ? String(r.voucher) : ''
+          voucher: r.voucher != null ? String(r.voucher) : '',
+          department: String(r.department || ''),
+          deliveryDate: String(r.deliveryDate || '')
         };
         Object.keys(r).forEach(k => { if (!(k in rec)) rec[k] = r[k]; });
         if (r.isSummary) rec.isSummary = true;
@@ -417,7 +426,7 @@
       document.getElementById('txCountLabel').textContent = sorted.length.toLocaleString('en-MY') + ' record' + (sorted.length !== 1 ? 's' : '')
         + (totalPages > 1 ? ` · page ${currentPage} of ${totalPages}` : '');
       if (!sorted.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-gray-400 text-sm">' + (records.length === 0 ? 'No data loaded — connect your Google Sheet from the dashboard first.' : 'No transactions match your search.') + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-10 text-center text-gray-400 text-sm">' + (records.length === 0 ? 'No data loaded — connect your Google Sheet from the dashboard first.' : 'No transactions match your search.') + '</td></tr>';
         renderPager(1);
         return;
       }
@@ -428,9 +437,11 @@
           <td class="px-2.5 py-2.5 text-gray-700 font-medium whitespace-nowrap">${escapeHtml(formatDateDisplay(r.date))}</td>
           <td class="px-2.5 py-2.5 font-medium text-slateNavy break-words">${escapeHtml(r.supplier)}</td>
           <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.item)}</td>
+          <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.department || '')}</td>
           <td class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(r.amount)}</td>
           <td class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(r.po)}</td>
           <td class="px-2.5 py-2.5 font-mono text-xs break-words ${r.voucher ? 'text-brandTeal font-semibold' : 'text-gray-400 italic'}">${r.voucher ? escapeHtml(r.voucher) : '—'}</td>
+          <td class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(r.deliveryDate))}</td>
         </tr>
       `).join('');
       renderPager(totalPages);
@@ -442,7 +453,7 @@
       if (!q) { renderTable(records); return; }
       const filtered = records.filter(r => {
         if (r.isSummary) return false;
-        const hay = `${r.id} ${formatDateDisplay(r.date)} ${r.supplier} ${r.item} ${r.po} ${r.voucher}`.toLowerCase();
+        const hay = `${r.id} ${formatDateDisplay(r.date)} ${r.supplier} ${r.item} ${r.department || ''} ${r.po} ${r.voucher} ${formatDateDisplay(r.deliveryDate)}`.toLowerCase();
         return hay.includes(q);
       });
       renderTable(filtered);
