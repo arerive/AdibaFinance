@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Procurement & Voucher Spend Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js CDN -->
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+
+    tailwind.config = {
+
+      theme: {
+
+        extend: {
+
+          fontFamily: {
+
+            sans: ['Inter', 'sans-serif'],
+
+          },
+
+          colors: {
+
+            slateNavy: '#1F2937',
+
+            brandTeal: '#0F766E',
+
+            brandTealLight: '#14B8A6',
+
+            statusPaid: '#15803D',
+
+            statusPending: '#B45309',
+
+            canvasGray: '#F3F4F6',
+
+          }
+
+        }
+
+      }
+
+    }
+
+  </script>
+
+</head>
+
+<body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
+
+
+
+  <!-- Header Banner -->
+
+  <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+
+      <div class="flex items-center gap-3">
+
+        <div class="w-10 h-10 rounded-lg bg-brandTeal flex items-center justify-center shadow-inner shrink-0">
+
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+
+          </svg>
+
+        </div>
+
+        <div>
+
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Procurement &amp; Voucher Spend Dashboard</h1>
+
+          <p class="text-xs text-gray-300">Live PO Tracking, Supplier Spend &amp; Voucher Reconciliation (MYR / RM)</p>
+
+        </div>
+
+      </div>
+
+
+
+      <div class="flex items-center gap-2 sm:gap-3">
+
+        <button id="exportCsvBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+
+          </svg>
+
+          Export CSV
+
+        </button>
+
+        <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white shadow transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+
+          </svg>
+
+          + Add Entry
+
+        </button>
+
+      </div>
+
+    </div>
+
+  </header>
+
+
+
+  <!-- Main Content -->
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+
+
+    <!-- Filter / Slicer Bar -->
+
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+
+        <!-- Month-Year Filter -->
+
+        <div class="lg:col-span-2">
+
+          <label for="monthFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Month-Year</label>
+
+          <select id="monthFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Months</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Supplier Filter -->
+
+        <div class="lg:col-span-3">
+
+          <label for="supplierFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Supplier</label>
+
+          <select id="supplierFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Suppliers</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Search Input -->
+
+        <div class="lg:col-span-3">
+
+          <label for="searchInput" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Search Records</label>
+
+          <div class="relative">
+
+            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+
+            </svg>
+
+            <input id="searchInput" type="text" placeholder="Item, PO, Voucher, Supplier..." class="w-full rounded-lg border border-gray-300 bg-gray-50 pl-9 pr-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal" />
+
+          </div>
+
+        </div>
+
+
+
+        <!-- Payment Status Pills -->
+
+        <div class="lg:col-span-3">
+
+          <span class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Payment Status</span>
+
+          <div class="flex flex-wrap gap-1.5" id="statusPills">
+
+            <button data-status="ALL" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slateNavy text-white transition cursor-pointer">All</button>
+
+            <button data-status="Vouchered / Paid" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-green-50 hover:text-statusPaid transition cursor-pointer">Paid</button>
+
+            <button data-status="Pending Voucher" class="status-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-amber-50 hover:text-statusPending transition cursor-pointer">Pending</button>
+
+          </div>
+
+        </div>
+
+
+
+        <!-- Reset Button -->
+
+        <div class="lg:col-span-1 flex lg:justify-end">
+
+          <button id="resetFiltersBtn" class="w-full lg:w-auto px-3 py-2 rounded-lg text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer">
+
+            Reset
+
+          </button>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+
+    <!-- 4 Dynamic KPI Cards -->
+
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+      <!-- Total Spend -->
+
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-brandTeal">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Spend</p>
+
+          <span class="p-2 rounded-lg bg-teal-50 text-brandTeal">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiTotalSpend" class="mt-2 text-2xl font-bold text-slateNavy">RM 0.00</p>
+
+        <p id="kpiTotalRows" class="mt-1 text-xs text-gray-500">0 line items</p>
+
+      </div>
+
+
+
+      <!-- Total Unique POs -->
+
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-slateNavy">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Unique POs</p>
+
+          <span class="p-2 rounded-lg bg-gray-100 text-slateNavy">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiUniquePOs" class="mt-2 text-2xl font-bold text-slateNavy">0</p>
+
+        <p id="kpiSupplierCount" class="mt-1 text-xs text-gray-500">0 active suppliers</p>
+
+      </div>
+
+
+
+      <!-- Vouchered / Paid Amount -->
+
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-statusPaid">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Vouchered / Paid</p>
+
+          <span class="p-2 rounded-lg bg-green-50 text-statusPaid">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiPaidAmount" class="mt-2 text-2xl font-bold text-statusPaid">RM 0.00</p>
+
+        <p id="kpiPaidPct" class="mt-1 text-xs text-gray-500">0% of filtered spend</p>
+
+      </div>
+
+
+
+      <!-- Pending Voucher Amount -->
+
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-statusPending">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pending Voucher</p>
+
+          <span class="p-2 rounded-lg bg-amber-50 text-statusPending">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiPendingAmount" class="mt-2 text-2xl font-bold text-statusPending">RM 0.00</p>
+
+        <p id="kpiPendingCount" class="mt-1 text-xs text-gray-500">0 pending items</p>
+
+      </div>
+
+    </section>
+
+
+
+    <!-- 3 Interactive Charts Grid -->
+
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Monthly Spend Trend (Line Chart) -->
+
+      <div class="lg:col-span-6 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+
+        <div class="flex items-center justify-between mb-4">
+
+          <h2 class="text-sm font-bold text-slateNavy">Monthly Spend Trend (RM)</h2>
+
+          <span class="text-xs text-gray-400">Smooth trend line</span>
+
+        </div>
+
+        <div class="relative h-64 w-full">
+
+          <canvas id="monthlyTrendChart"></canvas>
+
+        </div>
+
+      </div>
+
+
+
+      <!-- Spend by Supplier (Horizontal Bar Chart) -->
+
+      <div class="lg:col-span-6 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+
+        <div class="flex items-center justify-between mb-4">
+
+          <h2 class="text-sm font-bold text-slateNavy">Spend by Supplier (RM)</h2>
+
+          <span class="text-xs text-gray-400">Sorted descending</span>
+
+        </div>
+
+        <div class="relative h-64 w-full">
+
+          <canvas id="supplierBarChart"></canvas>
+
+        </div>
+
+      </div>
+
+
+
+      <!-- PO Payment Status (Doughnut Chart) + Summary Breakdown -->
+
+      <div class="lg:col-span-12 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+
+          <div class="md:col-span-1">
+
+            <h2 class="text-sm font-bold text-slateNavy mb-1">PO Payment Status</h2>
+
+            <p class="text-xs text-gray-500 mb-4">Comparison of Vouchered / Paid vs. Pending Voucher amounts across the currently filtered dataset.</p>
+
+            <div class="space-y-3">
+
+              <div class="flex items-center justify-between p-3 rounded-lg bg-green-50 border border-green-100">
+
+                <div class="flex items-center gap-2">
+
+                  <span class="w-3 h-3 rounded-full bg-statusPaid"></span>
+
+                  <span class="text-xs font-semibold text-gray-700">Vouchered / Paid</span>
+
+                </div>
+
+                <span id="summaryPaid" class="text-sm font-bold text-statusPaid">RM 0.00</span>
+
+              </div>
+
+              <div class="flex items-center justify-between p-3 rounded-lg bg-amber-50 border border-amber-100">
+
+                <div class="flex items-center gap-2">
+
+                  <span class="w-3 h-3 rounded-full bg-statusPending"></span>
+
+                  <span class="text-xs font-semibold text-gray-700">Pending Voucher</span>
+
+                </div>
+
+                <span id="summaryPending" class="text-sm font-bold text-statusPending">RM 0.00</span>
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="md:col-span-2 flex justify-center">
+
+            <div class="relative h-56 w-full max-w-md">
+
+              <canvas id="statusDoughnutChart"></canvas>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+
+    <!-- Interactive Transactions Table -->
+
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+
+      <div class="px-5 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+
+        <div>
+
+          <h2 class="text-sm font-bold text-slateNavy">Procurement Transactions</h2>
+
+          <p class="text-xs text-gray-500">Click column headers to sort. Use <span class="font-semibold text-statusPending">Mark Paid</span> on pending rows to assign a voucher number.</p>
+
+        </div>
+
+        <span id="tableCountBadge" class="inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+
+          24 records
+
+        </span>
+
+      </div>
+
+
+
+      <div class="overflow-x-auto">
+
+        <table class="min-w-full divide-y divide-gray-200 text-sm">
+
+          <thead class="bg-gray-50">
+
+            <tr>
+
+              <th data-sort="date" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="supplier" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Supplier Name <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="item" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Description Item <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="amount" class="sort-header px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Amount (RM) <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="po" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="voucher" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Voucher Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="status" class="sort-header px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none whitespace-nowrap">Status <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Action</th>
+
+            </tr>
+
+          </thead>
+
+          <tbody id="transactionsBody" class="divide-y divide-gray-100 bg-white">
+
+            <!-- Populated dynamically via JS -->
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+    </section>
+
+
+
+  </main>
+
+
+
+  <!-- Add New Entry Modal -->
+
+  <div id="addEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+
+      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Add New Procurement Entry</h3>
+
+        <button id="closeAddModalBtn" class="text-gray-300 hover:text-white cursor-pointer">
+
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+
+          </svg>
+
+        </button>
+
+      </div>
+
+      <form id="addEntryForm" class="p-5 space-y-4">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newDate" class="block text-xs font-semibold text-gray-600 mb-1">Date *</label>
+
+            <input id="newDate" type="date" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="newAmount" class="block text-xs font-semibold text-gray-600 mb-1">Amount (RM) *</label>
+
+            <input id="newAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="newSupplier" class="block text-xs font-semibold text-gray-600 mb-1">Supplier Name *</label>
+
+          <input id="newSupplier" type="text" required placeholder="e.g. TechNova Sdn Bhd" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div>
+
+          <label for="newItem" class="block text-xs font-semibold text-gray-600 mb-1">Description Item *</label>
+
+          <input id="newItem" type="text" required placeholder="e.g. Network Switch 48-Port" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newPo" class="block text-xs font-semibold text-gray-600 mb-1">PO Number *</label>
+
+            <input id="newPo" type="text" required placeholder="PO-2026-1024" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="newVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number (optional)</label>
+
+            <input id="newVoucher" type="text" placeholder="Leave blank if pending" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+
+          <button type="button" id="cancelAddModalBtn" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+          <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brandTeal hover:bg-teal-700 cursor-pointer">Save Entry</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+
+
+  <!-- Mark Paid Modal -->
+
+  <div id="markPaidModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full overflow-hidden">
+
+      <div class="bg-statusPaid text-white px-5 py-3.5 flex items-center justify-between">
+
+        <h3 class="text-sm font-bold">Mark PO as Vouchered / Paid</h3>
+
+        <button id="closeMarkPaidBtn" class="text-green-100 hover:text-white cursor-pointer">
+
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+
+          </svg>
+
+        </button>
+
+      </div>
+
+      <form id="markPaidForm" class="p-5 space-y-4">
+
+        <p id="markPaidSummary" class="text-xs text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-200"></p>
+
+        <div>
+
+          <label for="markPaidVoucherInput" class="block text-xs font-semibold text-gray-600 mb-1">Enter Voucher Number *</label>
+
+          <input id="markPaidVoucherInput" type="text" required placeholder="e.g. VCH-2612-02" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-statusPaid" />
+
+        </div>
+
+        <div class="flex justify-end gap-2">
+
+          <button type="button" id="cancelMarkPaidBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-statusPaid hover:bg-green-800 cursor-pointer">Confirm Paid</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+
+
+  <!-- Toast Notification -->
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slateNavy text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2">
+
+    <span id="toastMessage"></span>
+
+  </div>
+
+
+
+  <script>
+
+    // Embedded seed dataset — used ONLY as a fallback when the live API
+    // (GET /api/procurement) and the static data/procurement.json are both
+    // unreachable (e.g. opening index.html directly via file://). The real,
+    // authoritative source of truth is data/procurement.json on the server.
+
+    const SEED_DATA = [
+
+      { id: 1,  date: '2026-07-03', supplier: 'TechNova Sdn Bhd',   item: 'Laser Printer Maintenance Kit',   amount: 1450.00, po: 'PO-2026-1001', voucher: 'VCH-2607-01' },
+
+      { id: 2,  date: '2026-07-10', supplier: 'Apex Office Supply', item: 'A4 Paper (50 Reams)',             amount: 725.00,  po: 'PO-2026-1002', voucher: 'VCH-2607-02' },
+
+      { id: 3,  date: '2026-07-18', supplier: 'NetCore Solutions',  item: 'Cat6 Patch Cables (Box)',         amount: 980.00,  po: 'PO-2026-1003', voucher: 'VCH-2607-03' },
+
+      { id: 4,  date: '2026-07-25', supplier: 'TechNova Sdn Bhd',   item: 'Toner Cartridge - Black',         amount: 620.00,  po: 'PO-2026-1001', voucher: 'VCH-2607-01' },
+
+      { id: 5,  date: '2026-08-04', supplier: 'Global Hardware MY', item: '24-Port Managed Switch',          amount: 3200.00, po: 'PO-2026-1004', voucher: 'VCH-2608-01' },
+
+      { id: 6,  date: '2026-08-12', supplier: 'Apex Office Supply', item: 'Ergonomic Office Chairs (4x)',    amount: 2400.00, po: 'PO-2026-1005', voucher: 'VCH-2608-02' },
+
+      { id: 7,  date: '2026-08-19', supplier: 'SecureIT Systems',   item: 'Firewall License Renewal',        amount: 4800.00, po: 'PO-2026-1006', voucher: 'VCH-2608-03' },
+
+      { id: 8,  date: '2026-08-27', supplier: 'Metro Logistics',    item: 'Site Delivery & Freight',         amount: 550.00,  po: 'PO-2026-1007', voucher: 'VCH-2608-04' },
+
+      { id: 9,  date: '2026-09-05', supplier: 'TechNova Sdn Bhd',   item: 'Inkjet Business Printer',         amount: 2850.00, po: 'PO-2026-1008', voucher: 'VCH-2609-01' },
+
+      { id: 10, date: '2026-09-14', supplier: 'NetCore Solutions',  item: 'SFP+ Transceiver Modules (4x)',   amount: 1120.00, po: 'PO-2026-1009', voucher: 'VCH-2609-02' },
+
+      { id: 11, date: '2026-09-21', supplier: 'CloudServe Malaysia',item: 'Annual Cloud Backup Storage',     amount: 3600.00, po: 'PO-2026-1010', voucher: 'VCH-2609-03' },
+
+      { id: 12, date: '2026-09-28', supplier: 'Apex Office Supply', item: 'Stationery & Label Rolls',        amount: 430.00,  po: 'PO-2026-1011', voucher: 'VCH-2609-04' },
+
+      { id: 13, date: '2026-10-06', supplier: 'Global Hardware MY', item: 'UPS Battery Backup 1500VA',       amount: 1950.00, po: 'PO-2026-1012', voucher: 'VCH-2610-01' },
+
+      { id: 14, date: '2026-10-13', supplier: 'TechNova Sdn Bhd',   item: 'Toner Cartridge - Color Set',     amount: 1380.00, po: 'PO-2026-1013', voucher: 'VCH-2610-02' },
+
+      { id: 15, date: '2026-10-20', supplier: 'Metro Logistics',    item: 'Multi-Site Equipment Courier',    amount: 890.00,  po: 'PO-2026-1014', voucher: 'VCH-2610-03' },
+
+      { id: 16, date: '2026-10-29', supplier: 'SecureIT Systems',   item: 'Access Control Reader Unit',      amount: 2150.00, po: 'PO-2026-1015', voucher: '' },
+
+      { id: 17, date: '2026-11-04', supplier: 'CloudServe Malaysia',item: 'Server SSL Certificates',         amount: 1250.00, po: 'PO-2026-1016', voucher: 'VCH-2611-01' },
+
+      { id: 18, date: '2026-11-11', supplier: 'NetCore Solutions',  item: 'Rack Mount Patch Panel 24P',      amount: 680.00,  po: 'PO-2026-1017', voucher: 'VCH-2611-02' },
+
+      { id: 19, date: '2026-11-18', supplier: 'Global Hardware MY', item: 'External SSD 2TB (3x)',           amount: 2340.00, po: 'PO-2026-1018', voucher: '' },
+
+      { id: 20, date: '2026-11-26', supplier: 'Apex Office Supply', item: 'A4 Paper (80 Reams)',             amount: 1160.00, po: 'PO-2026-1019', voucher: 'VCH-2611-03' },
+
+      { id: 21, date: '2026-12-03', supplier: 'TechNova Sdn Bhd',   item: 'Printer Drum Unit Replacement',   amount: 1680.00, po: 'PO-2026-1020', voucher: '' },
+
+      { id: 22, date: '2026-12-09', supplier: 'Metro Logistics',    item: 'Express Site Dispatch',           amount: 640.00,  po: 'PO-2026-1021', voucher: 'VCH-2612-01' },
+
+      { id: 23, date: '2026-12-15', supplier: 'SecureIT Systems',   item: 'CCTV Storage Drive 8TB (2x)',     amount: 2700.00, po: 'PO-2026-1022', voucher: '' },
+
+      { id: 24, date: '2026-12-21', supplier: 'NetCore Solutions',  item: 'Network Cable Tester Kit',        amount: 850.00,  po: 'PO-2026-1023', voucher: '' },
+
+    ];
+
+    // Live, server-backed dataset (populated on load).
+    let procurementData = [];
+
+
+
+    // ---- Data loading / persistence (real data source) ----
+
+    function normalizeRecords(arr) {
+      const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
+      return list.map((r, i) => ({
+        id: r.id != null ? r.id : Date.now() + i,
+        date: String(r.date || ''),
+        supplier: String(r.supplier || ''),
+        item: String(r.item || ''),
+        amount: parseFloat(r.amount) || 0,
+        po: String(r.po || ''),
+        voucher: r.voucher != null ? String(r.voucher) : ''
+      }));
+    }
+
+    // Load the dataset from the live API, falling back to the static JSON
+    // file, then to the embedded seed (offline / file:// use).
+    async function loadData() {
+      try {
+        const res = await fetch('/api/procurement', { cache: 'no-store' });
+        if (res.ok) {
+          procurementData = normalizeRecords(await res.json());
+          return;
+        }
+        throw new Error('API status ' + res.status);
+      } catch (e) {
+        console.warn('Live API unavailable, trying static data file:', e);
+        try {
+          const res2 = await fetch('data/procurement.json', { cache: 'no-store' });
+          if (res2.ok) {
+            procurementData = normalizeRecords(await res2.json());
+            return;
+          }
+          throw new Error('static JSON unavailable');
+        } catch (e2) {
+          console.warn('Using embedded fallback seed data:', e2);
+          procurementData = normalizeRecords(SEED_DATA);
+        }
+      }
+    }
+
+    // Persist the full dataset back to the server (writes data/procurement.json).
+    // If the API isn't present, the in-memory state still updates for the session.
+    async function persistData() {
+      try {
+        const res = await fetch('/api/procurement', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(procurementData)
+        });
+        if (res.ok) showToast('Saved to live data file');
+      } catch (e) {
+        console.warn('Persist skipped (no API present):', e);
+      }
+    }
+
+
+
+    // App State
+
+    let currentStatusFilter = 'ALL';
+
+    let sortState = { key: 'date', dir: 'desc' };
+
+    let activeMarkPaidId = null;
+
+    let monthlyTrendChart = null;
+
+    let supplierBarChart = null;
+
+    let statusDoughnutChart = null;
+
+
+
+    // Helpers
+
+    const getStatus = (row) => (row.voucher && row.voucher.trim() !== '' ? 'Vouchered / Paid' : 'Pending Voucher');
+
+    const getMonthYear = (dateStr) => dateStr.slice(0, 7); // YYYY-MM
+
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+
+
+    const showToast = (msg) => {
+
+      const toast = document.getElementById('toast');
+
+      document.getElementById('toastMessage').textContent = msg;
+
+      toast.classList.remove('hidden');
+
+      setTimeout(() => toast.classList.add('hidden'), 2800);
+
+    };
+
+
+
+    const escapeHtml = (str) => String(str)
+
+      .replace(/&/g, '&amp;')
+
+      .replace(/</g, '&lt;')
+
+      .replace(/>/g, '&gt;')
+
+      .replace(/"/g, '&quot;');
+
+
+
+    // Populate Dropdowns dynamically
+
+    function populateFilters() {
+
+      const monthSelect = document.getElementById('monthFilter');
+
+      const supplierSelect = document.getElementById('supplierFilter');
+
+      const prevMonth = monthSelect.value;
+
+      const prevSupplier = supplierSelect.value;
+
+
+
+      const months = [...new Set(procurementData.map(r => getMonthYear(r.date)))].sort();
+
+      const suppliers = [...new Set(procurementData.map(r => r.supplier))].sort();
+
+
+
+      monthSelect.innerHTML = '<option value="ALL">All Months</option>' +
+
+        months.map(m => `<option value="${m}">${m}</option>`).join('');
+
+
+
+      supplierSelect.innerHTML = '<option value="ALL">All Suppliers</option>' +
+
+        suppliers.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
+
+
+      if (months.includes(prevMonth)) monthSelect.value = prevMonth;
+
+      if (suppliers.includes(prevSupplier)) supplierSelect.value = prevSupplier;
+
+    }
+
+
+
+    // Filter + Sort records
+
+    function getFilteredData() {
+
+      const monthVal = document.getElementById('monthFilter').value;
+
+      const supplierVal = document.getElementById('supplierFilter').value;
+
+      const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
+
+
+
+      const filtered = procurementData.filter(row => {
+
+        const status = getStatus(row);
+
+        if (monthVal !== 'ALL' && getMonthYear(row.date) !== monthVal) return false;
+
+        if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
+
+        if (currentStatusFilter !== 'ALL' && status !== currentStatusFilter) return false;
+
+        if (searchVal) {
+
+          const hay = `${row.supplier} ${row.item} ${row.po} ${row.voucher}`.toLowerCase();
+
+          if (!hay.includes(searchVal)) return false;
+
+        }
+
+        return true;
+
+      });
+
+
+
+      return filtered.sort((a, b) => {
+
+        let valA = sortState.key === 'status' ? getStatus(a) : a[sortState.key];
+
+        let valB = sortState.key === 'status' ? getStatus(b) : b[sortState.key];
+
+        if (sortState.key === 'amount') {
+
+          return sortState.dir === 'asc' ? valA - valB : valB - valA;
+
+        }
+
+        valA = String(valA || '').toLowerCase();
+
+        valB = String(valB || '').toLowerCase();
+
+        if (valA < valB) return sortState.dir === 'asc' ? -1 : 1;
+
+        if (valA > valB) return sortState.dir === 'asc' ? 1 : -1;
+
+        return 0;
+
+      });
+
+    }
+
+
+
+    // Update KPI Cards
+
+    function updateKPIs(rows) {
+
+      const totalSpend = rows.reduce((sum, r) => sum + r.amount, 0);
+
+      const uniquePOs = new Set(rows.map(r => r.po)).size;
+
+      const uniqueSuppliers = new Set(rows.map(r => r.supplier)).size;
+
+      const paidRows = rows.filter(r => getStatus(r) === 'Vouchered / Paid');
+
+      const pendingRows = rows.filter(r => getStatus(r) === 'Pending Voucher');
+
+      const paidAmount = paidRows.reduce((sum, r) => sum + r.amount, 0);
+
+      const pendingAmount = pendingRows.reduce((sum, r) => sum + r.amount, 0);
+
+      const paidPct = totalSpend > 0 ? ((paidAmount / totalSpend) * 100).toFixed(1) : '0.0';
+
+
+
+      document.getElementById('kpiTotalSpend').textContent = formatRM(totalSpend);
+
+      document.getElementById('kpiTotalRows').textContent = `${rows.length} line item${rows.length !== 1 ? 's' : ''}`;
+
+      document.getElementById('kpiUniquePOs').textContent = uniquePOs;
+
+      document.getElementById('kpiSupplierCount').textContent = `${uniqueSuppliers} active supplier${uniqueSuppliers !== 1 ? 's' : ''}`;
+
+      document.getElementById('kpiPaidAmount').textContent = formatRM(paidAmount);
+
+      document.getElementById('kpiPaidPct').textContent = `${paidPct}% of filtered spend`;
+
+      document.getElementById('kpiPendingAmount').textContent = formatRM(pendingAmount);
+
+      document.getElementById('kpiPendingCount').textContent = `${pendingRows.length} pending item${pendingRows.length !== 1 ? 's' : ''}`;
+
+
+
+      document.getElementById('summaryPaid').textContent = formatRM(paidAmount);
+
+      document.getElementById('summaryPending').textContent = formatRM(pendingAmount);
+
+    }
+
+
+
+    // Update Charts
+
+    function updateCharts(rows) {
+
+      // 1. Monthly Spend Trend
+
+      const monthMap = {};
+
+      rows.forEach(r => {
+
+        const m = getMonthYear(r.date);
+
+        monthMap[m] = (monthMap[m] || 0) + r.amount;
+
+      });
+
+      const monthLabels = Object.keys(monthMap).sort();
+
+      const monthValues = monthLabels.map(m => monthMap[m]);
+
+
+
+      if (monthlyTrendChart) monthlyTrendChart.destroy();
+
+      const ctxTrend = document.getElementById('monthlyTrendChart').getContext('2d');
+
+      monthlyTrendChart = new Chart(ctxTrend, {
+
+        type: 'line',
+
+        data: {
+
+          labels: monthLabels,
+
+          datasets: [{
+
+            label: 'Spend (RM)',
+
+            data: monthValues,
+
+            borderColor: '#0F766E',
+
+            backgroundColor: 'rgba(15, 118, 110, 0.14)',
+
+            borderWidth: 2.5,
+
+            pointBackgroundColor: '#0F766E',
+
+            pointBorderColor: '#FFFFFF',
+
+            pointBorderWidth: 2,
+
+            pointRadius: 4,
+
+            fill: true,
+
+            tension: 0.35
+
+          }]
+
+        },
+
+        options: {
+
+          responsive: true,
+
+          maintainAspectRatio: false,
+
+          plugins: {
+
+            legend: { display: false },
+
+            tooltip: {
+
+              callbacks: {
+
+                label: (ctx) => formatRM(ctx.parsed.y)
+
+              }
+
+            }
+
+          },
+
+          scales: {
+
+            y: {
+
+              beginAtZero: true,
+
+              grid: { color: '#F3F4F6' },
+
+              ticks: { callback: (v) => 'RM ' + v.toLocaleString() }
+
+            },
+
+            x: { grid: { display: false } }
+
+          }
+
+        }
+
+      });
+
+
+
+      // 2. Spend by Supplier (Horizontal Bar sorted descending)
+
+      const supplierMap = {};
+
+      rows.forEach(r => {
+
+        supplierMap[r.supplier] = (supplierMap[r.supplier] || 0) + r.amount;
+
+      });
+
+      const supplierEntries = Object.entries(supplierMap).sort((a, b) => b[1] - a[1]);
+
+      const supplierLabels = supplierEntries.map(e => e[0]);
+
+      const supplierValues = supplierEntries.map(e => e[1]);
+
+
+
+      if (supplierBarChart) supplierBarChart.destroy();
+
+      const ctxSupplier = document.getElementById('supplierBarChart').getContext('2d');
+
+      supplierBarChart = new Chart(ctxSupplier, {
+
+        type: 'bar',
+
+        data: {
+
+          labels: supplierLabels,
+
+          datasets: [{
+
+            label: 'Spend (RM)',
+
+            data: supplierValues,
+
+            backgroundColor: '#1F2937',
+
+            hoverBackgroundColor: '#0F766E',
+
+            borderRadius: 6,
+
+            barThickness: 20
+
+          }]
+
+        },
+
+        options: {
+
+          indexAxis: 'y',
+
+          responsive: true,
+
+          maintainAspectRatio: false,
+
+          plugins: {
+
+            legend: { display: false },
+
+            tooltip: {
+
+              callbacks: {
+
+                label: (ctx) => formatRM(ctx.parsed.x)
+
+              }
+
+            }
+
+          },
+
+          scales: {
+
+            x: {
+
+              beginAtZero: true,
+
+              grid: { color: '#F3F4F6' },
+
+              ticks: { callback: (v) => 'RM ' + v.toLocaleString() }
+
+            },
+
+            y: { grid: { display: false } }
+
+          }
+
+        }
+
+      });
+
+
+
+      // 3. PO Payment Status (Doughnut)
+
+      const paidTotal = rows.filter(r => getStatus(r) === 'Vouchered / Paid').reduce((s, r) => s + r.amount, 0);
+
+      const pendingTotal = rows.filter(r => getStatus(r) === 'Pending Voucher').reduce((s, r) => s + r.amount, 0);
+
+
+
+      if (statusDoughnutChart) statusDoughnutChart.destroy();
+
+      const ctxStatus = document.getElementById('statusDoughnutChart').getContext('2d');
+
+      statusDoughnutChart = new Chart(ctxStatus, {
+
+        type: 'doughnut',
+
+        data: {
+
+          labels: ['Vouchered / Paid', 'Pending Voucher'],
+
+          datasets: [{
+
+            data: [paidTotal, pendingTotal],
+
+            backgroundColor: ['#15803D', '#B45309'],
+
+            borderColor: '#FFFFFF',
+
+            borderWidth: 3,
+
+            hoverOffset: 6
+
+          }]
+
+        },
+
+        options: {
+
+          responsive: true,
+
+          maintainAspectRatio: false,
+
+          cutout: '64%',
+
+          plugins: {
+
+            legend: {
+
+              position: 'bottom',
+
+              labels: { boxWidth: 12, padding: 14, font: { size: 12 } }
+
+            },
+
+            tooltip: {
+
+              callbacks: {
+
+                label: (ctx) => ` ${ctx.label}: ${formatRM(ctx.parsed)}`
+
+              }
+
+            }
+
+          }
+
+        }
+
+      });
+
+    }
+
+
+
+    // Update Transactions Table
+
+    function updateTable(rows) {
+
+      const tbody = document.getElementById('transactionsBody');
+
+      document.getElementById('tableCountBadge').textContent = `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
+
+
+
+      if (rows.length === 0) {
+
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-gray-400 text-sm">No procurement records match your current filters.</td></tr>`;
+
+        return;
+
+      }
+
+
+
+      tbody.innerHTML = rows.map(row => {
+
+        const status = getStatus(row);
+
+        const isPaid = status === 'Vouchered / Paid';
+
+        const badge = isPaid
+
+          ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-statusPaid">Vouchered / Paid</span>`
+
+          : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-statusPending">Pending Voucher</span>`;
+
+        const actionBtn = isPaid
+
+          ? `<span class="text-xs text-gray-400">Cleared</span>`
+
+          : `<button onclick="openMarkPaid(${row.id})" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-50 text-statusPending border border-amber-200 hover:bg-statusPending hover:text-white transition cursor-pointer">Mark Paid</button>`;
+
+
+
+        return `
+
+          <tr class="hover:bg-gray-50 transition">
+
+            <td class="px-4 py-3 whitespace-nowrap text-gray-700 font-medium">${escapeHtml(row.date)}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap font-medium text-slateNavy">${escapeHtml(row.supplier)}</td>
+
+            <td class="px-4 py-3 text-gray-700">${escapeHtml(row.item)}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap text-right font-semibold text-slateNavy">${formatRM(row.amount)}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-700">${escapeHtml(row.po)}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap font-mono text-xs ${row.voucher ? 'text-statusPaid font-semibold' : 'text-gray-400 italic'}">${row.voucher ? escapeHtml(row.voucher) : '—'}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap">${badge}</td>
+
+            <td class="px-4 py-3 whitespace-nowrap text-right">${actionBtn}</td>
+
+          </tr>
+
+        `;
+
+      }).join('');
+
+    }
+
+
+
+    // Master Render
+
+    function renderDashboard() {
+
+      const filtered = getFilteredData();
+
+      updateKPIs(filtered);
+
+      updateCharts(filtered);
+
+      updateTable(filtered);
+
+    }
+
+
+
+    // Mark Paid Modal Handler
+
+    window.openMarkPaid = (id) => {
+
+      const row = procurementData.find(r => r.id === id);
+
+      if (!row) return;
+
+      activeMarkPaidId = id;
+
+      document.getElementById('markPaidSummary').textContent = `${row.po} • ${row.supplier} — ${row.item} (${formatRM(row.amount)})`;
+
+      document.getElementById('markPaidVoucherInput').value = '';
+
+      const modal = document.getElementById('markPaidModal');
+
+      modal.classList.remove('hidden');
+
+      modal.classList.add('flex');
+
+      document.getElementById('markPaidVoucherInput').focus();
+
+    };
+
+
+
+    function closeMarkPaidModal() {
+
+      const modal = document.getElementById('markPaidModal');
+
+      modal.classList.add('hidden');
+
+      modal.classList.remove('flex');
+
+      activeMarkPaidId = null;
+
+    }
+
+
+
+    // Add Entry Modal Helpers
+
+    function openAddModal() {
+
+      const modal = document.getElementById('addEntryModal');
+
+      document.getElementById('newDate').value = new Date().toISOString().slice(0, 10);
+
+      modal.classList.remove('hidden');
+
+      modal.classList.add('flex');
+
+    }
+
+
+
+    function closeAddModal() {
+
+      const modal = document.getElementById('addEntryModal');
+
+      modal.classList.add('hidden');
+
+      modal.classList.remove('flex');
+
+      document.getElementById('addEntryForm').reset();
+
+    }
+
+
+
+    // Export Filtered Data to CSV
+
+    function exportToCsv() {
+
+      const rows = getFilteredData();
+
+      const headers = ['Date', 'Supplier Name', 'Description Item', 'Amount (RM)', 'PO Number', 'Voucher Number', 'Payment Status'];
+
+      const csvLines = [
+
+        headers.join(','),
+
+        ...rows.map(r => [
+
+          r.date,
+
+          `"${r.supplier.replace(/"/g, '""')}"`,
+
+          `"${r.item.replace(/"/g, '""')}"`,
+
+          r.amount.toFixed(2),
+
+          r.po,
+
+          r.voucher || '',
+
+          getStatus(r)
+
+        ].join(','))
+
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+
+      a.href = url;
+
+      a.download = `procurement_spend_export_${new Date().toISOString().slice(0, 10)}.csv`;
+
+      document.body.appendChild(a);
+
+      a.click();
+
+      document.body.removeChild(a);
+
+      URL.revokeObjectURL(url);
+
+      showToast('CSV exported successfully!');
+
+    }
+
+
+
+    // Event Listeners
+
+    document.getElementById('monthFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('supplierFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('searchInput').addEventListener('input', renderDashboard);
+
+    document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+
+
+    // Status Pills
+
+    document.querySelectorAll('.status-pill').forEach(btn => {
+
+      btn.addEventListener('click', () => {
+
+        currentStatusFilter = btn.dataset.status;
+
+        document.querySelectorAll('.status-pill').forEach(b => {
+
+          b.classList.remove('bg-slateNavy', 'text-white');
+
+          b.classList.add('bg-gray-100', 'text-gray-700');
+
+        });
+
+        btn.classList.remove('bg-gray-100', 'text-gray-700');
+
+        btn.classList.add('bg-slateNavy', 'text-white');
+
+        renderDashboard();
+
+      });
+
+    });
+
+
+
+    // Reset Filters
+
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+
+      document.getElementById('monthFilter').value = 'ALL';
+
+      document.getElementById('supplierFilter').value = 'ALL';
+
+      document.getElementById('searchInput').value = '';
+
+      currentStatusFilter = 'ALL';
+
+      document.querySelectorAll('.status-pill').forEach(b => {
+
+        b.classList.remove('bg-slateNavy', 'text-white');
+
+        b.classList.add('bg-gray-100', 'text-gray-700');
+
+      });
+
+      const allBtn = document.querySelector('.status-pill[data-status="ALL"]');
+
+      allBtn.classList.remove('bg-gray-100', 'text-gray-700');
+
+      allBtn.classList.add('bg-slateNavy', 'text-white');
+
+      renderDashboard();
+
+      showToast('Filters reset');
+
+    });
+
+
+
+    // Table Sorting
+
+    document.querySelectorAll('.sort-header').forEach(th => {
+
+      th.addEventListener('click', () => {
+
+        const key = th.dataset.sort;
+
+        if (sortState.key === key) {
+
+          sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+
+        } else {
+
+          sortState.key = key;
+
+          sortState.dir = 'asc';
+
+        }
+
+        renderDashboard();
+
+      });
+
+    });
+
+
+
+    // Add Entry Modal Events
+
+    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+
+    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+
+    document.getElementById('cancelAddModalBtn').addEventListener('click', closeAddModal);
+
+    document.getElementById('addEntryForm').addEventListener('submit', (e) => {
+
+      e.preventDefault();
+
+      const newEntry = {
+
+        id: Date.now(),
+
+        date: document.getElementById('newDate').value,
+
+        supplier: document.getElementById('newSupplier').value.trim(),
+
+        item: document.getElementById('newItem').value.trim(),
+
+        amount: parseFloat(document.getElementById('newAmount').value),
+
+        po: document.getElementById('newPo').value.trim(),
+
+        voucher: document.getElementById('newVoucher').value.trim()
+
+      };
+
+      procurementData.push(newEntry);
+
+      populateFilters();
+
+      closeAddModal();
+
+      renderDashboard();
+
+      persistData();
+
+      showToast(`Added ${newEntry.po} (${formatRM(newEntry.amount)})`);
+
+    });
+
+
+
+    // Mark Paid Modal Events
+
+    document.getElementById('closeMarkPaidBtn').addEventListener('click', closeMarkPaidModal);
+
+    document.getElementById('cancelMarkPaidBtn').addEventListener('click', closeMarkPaidModal);
+
+    document.getElementById('markPaidForm').addEventListener('submit', (e) => {
+
+      e.preventDefault();
+
+      const voucher = document.getElementById('markPaidVoucherInput').value.trim();
+
+      const row = procurementData.find(r => r.id === activeMarkPaidId);
+
+      if (row && voucher) {
+
+        row.voucher = voucher;
+
+        closeMarkPaidModal();
+
+        renderDashboard();
+
+        persistData();
+
+        showToast(`${row.po} marked as Paid (${voucher})`);
+
+      }
+
+    });
+
+
+
+    // Initialize on load
+
+    window.addEventListener('DOMContentLoaded', async () => {
+
+      await loadData();
+
+      populateFilters();
+
+      renderDashboard();
+
+    });
+
+  </script>
+
+</body>
+
+</html>
