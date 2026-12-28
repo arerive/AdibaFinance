@@ -1282,6 +1282,10 @@
 
     const getMonthYear = (dateStr) => dateStr.slice(0, 7); // YYYY-MM
 
+    // Department matching key: trims, collapses inner spaces, ignores case —
+    // so "IT", "it " and "IT  " are one department everywhere.
+    const normDeptKey = (s) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toUpperCase();
+
     const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 
@@ -1333,7 +1337,14 @@
 
       const suppliers = [...new Set(dataRecords.map(r => r.supplier))].sort();
 
-      const departments = [...new Set(dataRecords.map(r => (r.department || '').trim()).filter(Boolean))].sort();
+      const deptMap = {};
+      dataRecords.forEach(r => {
+        const orig = String(r.department || '').trim().replace(/\s+/g, ' ');
+        if (!orig) return;
+        const key = normDeptKey(orig);
+        if (!deptMap[key]) deptMap[key] = orig;
+      });
+      const departments = Object.entries(deptMap).sort((a, b) => a[0].localeCompare(b[0]));
 
 
 
@@ -1350,13 +1361,13 @@
 
 
       departmentSelect.innerHTML = '<option value="ALL">All Departments</option>' +
-        departments.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+        departments.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
 
       if (months.includes(prevMonth)) monthSelect.value = prevMonth;
 
       if (suppliers.includes(prevSupplier)) supplierSelect.value = prevSupplier;
 
-      if (departments.includes(prevDepartment)) departmentSelect.value = prevDepartment;
+      if (departments.some(([key]) => key === prevDepartment)) departmentSelect.value = prevDepartment;
 
     }
 
@@ -1384,11 +1395,11 @@
 
         if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
 
-        if (deptVal !== 'ALL' && (row.department || '') !== deptVal) return false;
+        if (deptVal !== 'ALL' && normDeptKey(row.department) !== deptVal) return false;
 
         if (searchVal) {
 
-          const hay = `${row.supplier} ${row.item} ${row.po} ${row.voucher}`.toLowerCase();
+          const hay = `${row.supplier} ${row.item} ${row.department || ''} ${row.po} ${row.voucher}`.toLowerCase();
 
           if (!hay.includes(searchVal)) return false;
 
@@ -1881,6 +1892,8 @@
     // Event Listeners
 
     document.getElementById('monthFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('departmentFilter').addEventListener('change', renderDashboard);
 
     document.getElementById('supplierFilter').addEventListener('change', renderDashboard);
 
