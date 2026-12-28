@@ -158,6 +158,19 @@
 
 
 
+  <!-- Data source status banner -->
+  <div id="dataSourceBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+
+    <div id="dataSourceBox" class="rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2">
+
+      <span id="dataSourceIcon"></span>
+
+      <span id="dataSourceText"></span>
+
+    </div>
+
+  </div>
+
   <!-- Main Content -->
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -873,6 +886,30 @@
       });
     }
 
+    // ---- Data source banner: always tells the user what was loaded ----
+    function setDataSourceState(state, detail) {
+      const banner = document.getElementById('dataSourceBanner');
+      const box = document.getElementById('dataSourceBox');
+      const icon = document.getElementById('dataSourceIcon');
+      const text = document.getElementById('dataSourceText');
+      if (!banner || !box) return;
+      const n = procurementData.length;
+      const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
+      const styles = {
+        sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
+                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + ' · ' + n + ' records' + time },
+        sample: { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
+                  text: 'Showing built-in sample data (' + n + ' records) — no Google Sheet connected. Use “Connect Google Drive” to load your own data.' },
+        error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
+                  text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + '. Showing previously loaded data — click Refresh to retry.' }
+      };
+      const s = styles[state] || styles.sample;
+      box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
+      icon.textContent = s.icon;
+      text.textContent = s.text;
+      banner.classList.remove('hidden');
+    }
+
     // Load the dataset. Priority: Google Sheet (if configured) -> local API
     // (server.py) -> static JSON file -> embedded seed (offline / file:// use).
     async function loadData() {
@@ -880,12 +917,18 @@
         try {
           const { records } = await readGoogleSheet();
           procurementData = normalizeRecords(records);
-          updateGoogleButton();
+          lastSyncedAt = new Date();
+          setDataSourceState('sheet');
           return;
         } catch (e) {
-          console.warn('Google Sheet load failed; falling back to local sources:', e);
+          // Never silently swap a connected user's Sheet for sample data.
+          console.warn('Google Sheet load failed:', e);
+          setDataSourceState('error', (e && e.message) || 'unknown error');
+          if (procurementData.length === 0) showToast('Google Sheet load failed — click Refresh to retry');
+          return;
         }
       }
+      setDataSourceState('sample');
       if (SHEETS_WEB_APP_URL) {
         try {
           const res = await fetch(SHEETS_WEB_APP_URL, { cache: 'no-store' });
@@ -1259,12 +1302,11 @@
         if (!picked) return;
         localStorage.setItem(LS_GOOGLE_SHEET_ID, picked.id);
         localStorage.setItem(LS_GOOGLE_SHEET_NAME, picked.name || 'Google Sheet');
-        const { records } = await readGoogleSheet();
-        procurementData = normalizeRecords(records);
+        await loadData(); // reads the chosen sheet and sets the source banner
         populateFilters();
         renderDashboard();
         updateGoogleButton();
-        if (records.length === 0) showToast('Sheet is empty — use "Push current data to sheet" to initialize it');
+        if (procurementData.length === 0) showToast('Connected — sheet is empty. Use "Push current data to sheet" to initialize it');
         else showToast('Connected: ' + (picked.name || 'Google Sheet'));
       } catch (e) {
         console.warn('Google Drive connect failed:', e);
@@ -1283,7 +1325,7 @@
       }
     }
 
-    function disconnectGoogle() {
+    async function disconnectGoogle() {
       const t = googleToken;
       try {
         if (t && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(t, () => {});
@@ -1294,6 +1336,9 @@
       updateGoogleButton();
       closeGoogleModal();
       showToast('Disconnected from Google Drive');
+      await loadData(); // back to the sample/local source, banner updated
+      populateFilters();
+      renderDashboard();
     }
 
     // ---- Data refresh (manual button + auto-sync) ----
