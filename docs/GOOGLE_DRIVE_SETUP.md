@@ -42,8 +42,24 @@ The dashboard uses the **first tab** of the chosen spreadsheet:
 - If the Sheet is empty, click **Push current data to sheet** in the modal to
   seed it with everything currently in the table.
 
-## Notes
+## Switching Google accounts
 
+Switching is two clicks in the dashboard — the OAuth Client ID never changes:
+
+1. **Connect Google Drive → Disconnect** (forgets the sheet, revokes the token).
+2. **Sign in with Google & choose sheet** — Google's account chooser always
+   appears on this button, so pick or add any account.
+3. Choose the Sheet for that account (push current data to an empty one).
+
+Notes:
+- If the consent screen is in **Testing** mode, add each new account under
+  *OAuth consent screen → Audience → Test users* first (one time per account).
+  Clicking **Publish app** instead lets any account sign in.
+- To give several accounts the **same** dataset, share the Sheet in Google
+  (Editor access) and have each account connect to that same Sheet.
+- The connection is per browser; different computers connect independently.
+
+## Notes
 - Sign-in uses **Google Identity Services** in the browser; the dashboard only
   ever receives a temporary access token — Google handles authentication, and
   your password is never shared.
