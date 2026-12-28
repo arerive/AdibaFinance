@@ -10,7 +10,7 @@ back into the Sheet. No server, no Apps Script deployment needed.
 2. **APIs & Services → Library**: enable **Google Sheets API** and **Google Picker API**.
 3. **APIs & Services → OAuth consent screen**: choose *External*, fill the app name,
    and add your own Google account as a **test user**.
-   Under *Scopes*, add `.../auth/spreadsheets` and `.../auth/drive.readonly`.
+   Under *Scopes*, add `.../auth/spreadsheets` and `.../auth/drive.file` (the picker grants per-file access only — no full-Drive read).
 4. **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
    - Type: **Web application**
    - **Authorized JavaScript origins** — add:
@@ -86,5 +86,10 @@ Notes:
   appear if you've been away).
 - The connection is remembered per browser (localStorage). Use **Disconnect**
   in the modal to forget it (and revoke the token).
+- A cosmetic **passcode gate** protects the page shell (passcode set in each HTML file,
+  look for `GATE_PASSCODE`). It is convenience only — real security is your Google
+  account and the Sheet's sharing settings.
+- The app requests the **narrowest practical scopes**: spreadsheets read/write plus
+  `drive.file` (access only to files you pick in the picker), not your whole Drive.
 - The alternative `apps-script/Code.gs` web-app approach still works — if both
   are configured, the interactive Drive connection takes priority.

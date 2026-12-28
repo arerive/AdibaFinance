@@ -68,6 +68,43 @@
 
 <body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
 
+  <!-- Cosmetic passcode gate (real security lives in Google account + Sheet sharing) -->
+  <div id="gateOverlay" class="hidden fixed inset-0 z-[100] bg-slateNavy/95 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+      <h2 class="text-base font-bold text-slateNavy">Restricted access</h2>
+      <p class="text-xs text-gray-500 mt-1">Enter the dashboard passcode to continue.</p>
+      <input id="gateInput" type="password" autocomplete="off" placeholder="Passcode" class="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+      <p id="gateError" class="hidden mt-2 text-xs font-medium text-red-600">Wrong passcode — try again.</p>
+      <button id="gateBtn" class="mt-4 w-full px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white transition cursor-pointer">Unlock</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const GATE_PASSCODE = 'Finance2026!'; // change the passcode here
+      if (GATE_PASSCODE && sessionStorage.getItem('pv_gate_ok') !== 'ok') {
+        const ov = document.getElementById('gateOverlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+        const tryUnlock = () => {
+          const v = document.getElementById('gateInput').value;
+          if (v === GATE_PASSCODE) {
+            sessionStorage.setItem('pv_gate_ok', 'ok');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+          } else {
+            const e = document.getElementById('gateError');
+            e.classList.remove('hidden');
+            document.getElementById('gateInput').value = '';
+            document.getElementById('gateInput').focus();
+          }
+        };
+        document.getElementById('gateBtn').addEventListener('click', tryUnlock);
+        document.getElementById('gateInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') tryUnlock(); });
+      }
+    })();
+  </script>
+
+
 
 
   <!-- Header Banner -->
@@ -749,7 +786,7 @@
     const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
     const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
     const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
-    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
+    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
     const SHEET_HEADERS = ['id', 'date', 'supplier', 'item', 'amount', 'po', 'voucher'];
 
     let googleToken = null;
