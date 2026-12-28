@@ -882,6 +882,7 @@
         Object.keys(r).forEach(k => {
           if (!(k in rec)) rec[k] = r[k];
         });
+        if (r.isSummary) rec.isSummary = true;
         return rec;
       });
     }
@@ -893,11 +894,13 @@
       const icon = document.getElementById('dataSourceIcon');
       const text = document.getElementById('dataSourceText');
       if (!banner || !box) return;
-      const n = procurementData.length;
+      const n = dataRecordsOnly().length;
+      const total = dataRecordsOnly().reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
+      const tab = lastSheetTab ? (' · tab “' + lastSheetTab + '”') : '';
       const styles = {
         sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
-                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + ' · ' + n + ' records' + time },
+                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         sample: { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'Showing built-in sample data (' + n + ' records) — no Google Sheet connected. Use “Connect Google Drive” to load your own data.' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
@@ -915,7 +918,8 @@
     async function loadData() {
       if (isGoogleConnected()) {
         try {
-          const { records } = await readGoogleSheet();
+          const { title, records } = await readGoogleSheet();
+          lastSheetTab = title || null;
           procurementData = normalizeRecords(records);
           lastSyncedAt = new Date();
           setDataSourceState('sheet');
@@ -1127,6 +1131,13 @@
           voucher: String(get(canonIdx.voucher)).trim()
         };
         extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
+        // Summary rows (GRAND TOTAL / TOTAL / JUMLAH / SUBTOTAL) are kept so
+        // they are written back to the sheet untouched, but flagged so they
+        // are excluded from every KPI, chart, table and total. The label may
+        // sit in any column; such rows never carry a real date or PO.
+        const labelHit = r.some(c => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(c == null ? '' : c).trim()));
+        const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+        if (labelHit && rec.po === '' && !hasRealDate) rec.isSummary = true;
         out.push(rec);
       }
       return out;
@@ -1344,6 +1355,11 @@
     // ---- Data refresh (manual button + auto-sync) ----
 
     let lastSyncedAt = null;
+    let lastSheetTab = null;
+
+    function dataRecordsOnly() {
+      return procurementData.filter(r => !r.isSummary);
+    }
 
     function anyModalOpen() {
       return ['addEntryModal', 'markPaidModal', 'googleDriveModal'].some(id => {
@@ -1456,9 +1472,10 @@
 
 
 
-      const months = [...new Set(procurementData.map(r => getMonthYear(r.date)))].sort();
+      const dataRecords = procurementData.filter(r => !r.isSummary);
+      const months = [...new Set(dataRecords.map(r => getMonthYear(r.date)))].sort();
 
-      const suppliers = [...new Set(procurementData.map(r => r.supplier))].sort();
+      const suppliers = [...new Set(dataRecords.map(r => r.supplier))].sort();
 
 
 
@@ -1495,6 +1512,8 @@
 
 
       const filtered = procurementData.filter(row => {
+
+        if (row.isSummary) return false; // grand-total rows are not transactions
 
         const status = getStatus(row);
 
