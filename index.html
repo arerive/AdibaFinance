@@ -696,6 +696,17 @@
 
   <script>
 
+    // =========================================================================
+    // DATA SOURCE — Google Sheets (stored in Google Drive)
+    // -------------------------------------------------------------------------
+    // To store the data in a Google Sheet, deploy apps-script/Code.gs as a
+    // Web App (step-by-step instructions are inside that file), then paste
+    // the Web App URL below. When set, the Sheet is the source of truth:
+    // the dashboard reads from it on load and saves every Add Entry /
+    // Mark Paid change back into the Sheet.
+    const SHEETS_WEB_APP_URL = ''; // e.g. 'https://script.google.com/macros/s/AKfy.../exec'
+    // =========================================================================
+
     // Embedded seed dataset — used ONLY as a fallback when the live API
     // (GET /api/procurement) and the static data/procurement.json are both
     // unreachable (e.g. opening index.html directly via file://). The real,
@@ -773,9 +784,21 @@
       }));
     }
 
-    // Load the dataset from the live API, falling back to the static JSON
-    // file, then to the embedded seed (offline / file:// use).
+    // Load the dataset. Priority: Google Sheet (if configured) -> local API
+    // (server.py) -> static JSON file -> embedded seed (offline / file:// use).
     async function loadData() {
+      if (SHEETS_WEB_APP_URL) {
+        try {
+          const res = await fetch(SHEETS_WEB_APP_URL, { cache: 'no-store' });
+          if (res.ok) {
+            procurementData = normalizeRecords(await res.json());
+            return;
+          }
+          throw new Error('Sheets status ' + res.status);
+        } catch (e) {
+          console.warn('Google Sheet unavailable, falling back to local sources:', e);
+        }
+      }
       try {
         const res = await fetch('/api/procurement', { cache: 'no-store' });
         if (res.ok) {
@@ -799,9 +822,28 @@
       }
     }
 
-    // Persist the full dataset back to the server (writes data/procurement.json).
-    // If the API isn't present, the in-memory state still updates for the session.
+    // Persist the dataset. When SHEETS_WEB_APP_URL is set, the Google Sheet is
+    // the source of truth; otherwise data is written to data/procurement.json
+    // via the local API (server.py). In-memory state always updates either way.
     async function persistData() {
+      if (SHEETS_WEB_APP_URL) {
+        try {
+          const res = await fetch(SHEETS_WEB_APP_URL, {
+            method: 'POST',
+            // text/plain avoids a CORS preflight (Apps Script cannot answer
+            // OPTIONS requests); the script parses the raw body as JSON.
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ records: procurementData })
+          });
+          if (res.ok) showToast('Saved to Google Sheet');
+          else showToast('Google Sheet save failed — see console');
+          return;
+        } catch (e) {
+          console.warn('Persist to Google Sheet failed:', e);
+          showToast('Google Sheet save failed — see console');
+          return;
+        }
+      }
       try {
         const res = await fetch('/api/procurement', {
           method: 'POST',
