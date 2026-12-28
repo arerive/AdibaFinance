@@ -953,7 +953,7 @@
     }
 
     // Sign in (or silently refresh) and get an OAuth access token.
-    function requestGoogleToken() {
+    function requestGoogleToken(prompt) {
       return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
         if (!googleTokenClient) {
           googleTokenClient = google.accounts.oauth2.initTokenClient({
@@ -968,13 +968,13 @@
             error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
           });
         }
-        googleTokenClient.requestAccessToken({ prompt: '' });
+        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
       }));
     }
 
-    async function getGoogleToken() {
-      if (googleToken && Date.now() < googleTokenExpiry) return googleToken;
-      return requestGoogleToken();
+    async function getGoogleToken(forcePrompt) {
+      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
+      return requestGoogleToken(forcePrompt);
     }
 
     // Thin wrapper over the Sheets v4 REST API with the user's OAuth token.
@@ -1163,7 +1163,7 @@
       }
       closeGoogleModal();
       try {
-        await getGoogleToken(); // sign-in / consent popup
+        await getGoogleToken('select_account'); // sign-in popup with Google's account chooser, so you can pick (or switch to) any account
         const picked = await openGooglePicker();
         if (!picked) return;
         localStorage.setItem(LS_GOOGLE_SHEET_ID, picked.id);
