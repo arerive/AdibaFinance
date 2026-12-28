@@ -56,8 +56,10 @@ in Google Sheets.
 - Dates may be real date cells or text; several formats are recognised
   (`2026-07-03`, `28/12/2026`, `12/28/2026`, Google date serials).
 - Amounts may be plain numbers or formatted text (`1,450.00`).
-- If the Sheet is empty, click **Push current data to sheet** in the modal to
-  seed it with everything currently in the table.
+- The dashboard ships with **no sample data** — before a Sheet is connected it
+  shows an empty state. If your Sheet is empty, add rows in Google Sheets (or
+  with **+ Add Entry** in the dashboard); **Push current data to sheet** writes
+  the current table into the Sheet.
 
 ## Switching Google accounts
 

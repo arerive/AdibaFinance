@@ -618,62 +618,6 @@
     const SHEETS_WEB_APP_URL = ''; // e.g. 'https://script.google.com/macros/s/AKfy.../exec'
     // =========================================================================
 
-    // Embedded seed dataset — used ONLY as a fallback when the live API
-    // (GET /api/procurement) and the static data/procurement.json are both
-    // unreachable (e.g. opening index.html directly via file://). The real,
-    // authoritative source of truth is data/procurement.json on the server.
-
-    const SEED_DATA = [
-
-      { id: 1,  date: '2026-07-03', supplier: 'TechNova Sdn Bhd',   item: 'Laser Printer Maintenance Kit',   amount: 1450.00, po: 'PO-2026-1001', voucher: 'VCH-2607-01' },
-
-      { id: 2,  date: '2026-07-10', supplier: 'Apex Office Supply', item: 'A4 Paper (50 Reams)',             amount: 725.00,  po: 'PO-2026-1002', voucher: 'VCH-2607-02' },
-
-      { id: 3,  date: '2026-07-18', supplier: 'NetCore Solutions',  item: 'Cat6 Patch Cables (Box)',         amount: 980.00,  po: 'PO-2026-1003', voucher: 'VCH-2607-03' },
-
-      { id: 4,  date: '2026-07-25', supplier: 'TechNova Sdn Bhd',   item: 'Toner Cartridge - Black',         amount: 620.00,  po: 'PO-2026-1001', voucher: 'VCH-2607-01' },
-
-      { id: 5,  date: '2026-08-04', supplier: 'Global Hardware MY', item: '24-Port Managed Switch',          amount: 3200.00, po: 'PO-2026-1004', voucher: 'VCH-2608-01' },
-
-      { id: 6,  date: '2026-08-12', supplier: 'Apex Office Supply', item: 'Ergonomic Office Chairs (4x)',    amount: 2400.00, po: 'PO-2026-1005', voucher: 'VCH-2608-02' },
-
-      { id: 7,  date: '2026-08-19', supplier: 'SecureIT Systems',   item: 'Firewall License Renewal',        amount: 4800.00, po: 'PO-2026-1006', voucher: 'VCH-2608-03' },
-
-      { id: 8,  date: '2026-08-27', supplier: 'Metro Logistics',    item: 'Site Delivery & Freight',         amount: 550.00,  po: 'PO-2026-1007', voucher: 'VCH-2608-04' },
-
-      { id: 9,  date: '2026-09-05', supplier: 'TechNova Sdn Bhd',   item: 'Inkjet Business Printer',         amount: 2850.00, po: 'PO-2026-1008', voucher: 'VCH-2609-01' },
-
-      { id: 10, date: '2026-09-14', supplier: 'NetCore Solutions',  item: 'SFP+ Transceiver Modules (4x)',   amount: 1120.00, po: 'PO-2026-1009', voucher: 'VCH-2609-02' },
-
-      { id: 11, date: '2026-09-21', supplier: 'CloudServe Malaysia',item: 'Annual Cloud Backup Storage',     amount: 3600.00, po: 'PO-2026-1010', voucher: 'VCH-2609-03' },
-
-      { id: 12, date: '2026-09-28', supplier: 'Apex Office Supply', item: 'Stationery & Label Rolls',        amount: 430.00,  po: 'PO-2026-1011', voucher: 'VCH-2609-04' },
-
-      { id: 13, date: '2026-10-06', supplier: 'Global Hardware MY', item: 'UPS Battery Backup 1500VA',       amount: 1950.00, po: 'PO-2026-1012', voucher: 'VCH-2610-01' },
-
-      { id: 14, date: '2026-10-13', supplier: 'TechNova Sdn Bhd',   item: 'Toner Cartridge - Color Set',     amount: 1380.00, po: 'PO-2026-1013', voucher: 'VCH-2610-02' },
-
-      { id: 15, date: '2026-10-20', supplier: 'Metro Logistics',    item: 'Multi-Site Equipment Courier',    amount: 890.00,  po: 'PO-2026-1014', voucher: 'VCH-2610-03' },
-
-      { id: 16, date: '2026-10-29', supplier: 'SecureIT Systems',   item: 'Access Control Reader Unit',      amount: 2150.00, po: 'PO-2026-1015', voucher: '' },
-
-      { id: 17, date: '2026-11-04', supplier: 'CloudServe Malaysia',item: 'Server SSL Certificates',         amount: 1250.00, po: 'PO-2026-1016', voucher: 'VCH-2611-01' },
-
-      { id: 18, date: '2026-11-11', supplier: 'NetCore Solutions',  item: 'Rack Mount Patch Panel 24P',      amount: 680.00,  po: 'PO-2026-1017', voucher: 'VCH-2611-02' },
-
-      { id: 19, date: '2026-11-18', supplier: 'Global Hardware MY', item: 'External SSD 2TB (3x)',           amount: 2340.00, po: 'PO-2026-1018', voucher: '' },
-
-      { id: 20, date: '2026-11-26', supplier: 'Apex Office Supply', item: 'A4 Paper (80 Reams)',             amount: 1160.00, po: 'PO-2026-1019', voucher: 'VCH-2611-03' },
-
-      { id: 21, date: '2026-12-03', supplier: 'TechNova Sdn Bhd',   item: 'Printer Drum Unit Replacement',   amount: 1680.00, po: 'PO-2026-1020', voucher: '' },
-
-      { id: 22, date: '2026-12-09', supplier: 'Metro Logistics',    item: 'Express Site Dispatch',           amount: 640.00,  po: 'PO-2026-1021', voucher: 'VCH-2612-01' },
-
-      { id: 23, date: '2026-12-15', supplier: 'SecureIT Systems',   item: 'CCTV Storage Drive 8TB (2x)',     amount: 2700.00, po: 'PO-2026-1022', voucher: '' },
-
-      { id: 24, date: '2026-12-21', supplier: 'NetCore Solutions',  item: 'Network Cable Tester Kit',        amount: 850.00,  po: 'PO-2026-1023', voucher: '' },
-
-    ];
 
     // Live, server-backed dataset (populated on load).
     let procurementData = [];
@@ -718,20 +662,23 @@
       const styles = {
         sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
                   text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
-        sample: { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
-                  text: 'Showing built-in sample data (' + n + ' records) — no Google Sheet connected. Use “Connect Google Drive” to load your own data.' },
+        local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
+                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+        empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
+                  text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right).' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
                   text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + '. Showing previously loaded data — click Refresh to retry.' }
       };
-      const s = styles[state] || styles.sample;
+      const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
       text.textContent = s.text;
       banner.classList.remove('hidden');
     }
 
-    // Load the dataset. Priority: Google Sheet (if configured) -> local API
-    // (server.py) -> static JSON file -> embedded seed (offline / file:// use).
+    // Load the dataset. Priority: Google Sheet (if connected) -> Apps Script
+    // web app (if configured) -> local API (server.py). No source -> empty state
+    // (the dashboard ships with NO sample data).
     async function loadData() {
       if (isGoogleConnected()) {
         try {
@@ -749,39 +696,35 @@
           return;
         }
       }
-      setDataSourceState('sample');
+      let loaded = false;
       if (SHEETS_WEB_APP_URL) {
         try {
           const res = await fetch(SHEETS_WEB_APP_URL, { cache: 'no-store' });
           if (res.ok) {
             procurementData = normalizeRecords(await res.json());
-            return;
+            loaded = true;
           }
-          throw new Error('Sheets status ' + res.status);
         } catch (e) {
-          console.warn('Google Sheet unavailable, falling back to local sources:', e);
+          console.warn('Apps Script source unavailable:', e);
         }
       }
-      try {
-        const res = await fetch('/api/procurement', { cache: 'no-store' });
-        if (res.ok) {
-          procurementData = normalizeRecords(await res.json());
-          return;
-        }
-        throw new Error('API status ' + res.status);
-      } catch (e) {
-        console.warn('Live API unavailable, trying static data file:', e);
+      if (!loaded) {
         try {
-          const res2 = await fetch('data/procurement.json', { cache: 'no-store' });
-          if (res2.ok) {
-            procurementData = normalizeRecords(await res2.json());
-            return;
+          const res = await fetch('/api/procurement', { cache: 'no-store' });
+          if (res.ok) {
+            procurementData = normalizeRecords(await res.json());
+            loaded = true;
           }
-          throw new Error('static JSON unavailable');
-        } catch (e2) {
-          console.warn('Using embedded fallback seed data:', e2);
-          procurementData = normalizeRecords(SEED_DATA);
+        } catch (e) {
+          console.warn('No local API present:', e);
         }
+      }
+      if (loaded && procurementData.length > 0) {
+        lastSyncedAt = new Date();
+        setDataSourceState('local');
+      } else {
+        procurementData = []; // no sample data — start empty until a source is connected
+        setDataSourceState('empty');
       }
     }
 
@@ -1164,7 +1107,7 @@
       updateGoogleButton();
       closeGoogleModal();
       showToast('Disconnected from Google Drive');
-      await loadData(); // back to the sample/local source, banner updated
+      await loadData(); // back to the empty/local source, banner updated
       populateFilters();
       renderDashboard();
     }
@@ -1614,7 +1557,7 @@
 
       if (rows.length === 0) {
 
-        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-10 text-center text-gray-400 text-sm">No procurement records match your current filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
 
         return;
 
