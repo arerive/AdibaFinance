@@ -196,7 +196,7 @@
 
           </svg>
 
-          + Add Entry
+          Add Entry
 
         </button>
 
@@ -669,6 +669,18 @@
 
             <input id="newVoucher" type="text" placeholder="Optional" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="newDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy) — optional</label>
+
+          <div class="flex gap-2">
+            <select id="newDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery day"></select>
+            <select id="newDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery month"></select>
+            <select id="newDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery year"></select>
           </div>
 
         </div>
@@ -2155,6 +2167,8 @@
 
       fillDateSelects('newDate', new Date().toISOString().slice(0, 10));
 
+      fillDateSelects('newDeliveryDate', '');
+
       modal.classList.remove('hidden');
 
       modal.classList.add('flex');
@@ -2310,6 +2324,9 @@
       const newDatePart = readDateSelects('newDate');
       if (!newDatePart.iso) { showToast('Select a date (day, month and year)'); return; }
 
+      const newDelPart = readDateSelects('newDeliveryDate');
+      if (newDelPart.iso === null) { showToast('Delivery date: select day, month and year, or leave all three empty'); return; }
+
       const newEntry = {
 
         id: Date.now(),
@@ -2324,7 +2341,11 @@
 
         po: document.getElementById('newPo').value.trim(),
 
-        voucher: document.getElementById('newVoucher').value.trim()
+        voucher: document.getElementById('newVoucher').value.trim(),
+
+        department: document.getElementById('newDepartment') ? document.getElementById('newDepartment').value.trim() : '',
+
+        deliveryDate: newDelPart.iso
 
       };
 
