@@ -25,6 +25,15 @@
   </script>
   <style>
     body { font-family: 'Inter', sans-serif; }
+    @media (max-width: 639.98px) {
+      table.responsive-table thead { display: none; }
+      table.responsive-table, table.responsive-table tbody { display: block; width: 100%; }
+      table.responsive-table tr { display: block; width: 100%; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
+      table.responsive-table tbody tr:last-child { border-bottom: none; }
+      table.responsive-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 16px; white-space: normal !important; text-align: right; }
+      table.responsive-table td:not([colspan])::before { content: attr(data-label); flex-shrink: 0; font-weight: 600; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #9CA3AF; text-align: left; }
+      table.responsive-table td[colspan] { display: block; text-align: center; padding: 28px 16px; }
+    }
   </style>
 </head>
 <body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
@@ -100,7 +109,7 @@
         </div>
       </div>
       <div class="overflow-hidden">
-        <table class="w-full table-fixed divide-y divide-gray-200 text-sm">
+        <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
           <colgroup>
             <col style="width:5%" />
             <col style="width:10%" />
@@ -433,15 +442,15 @@
       const pageRows = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
       tbody.innerHTML = pageRows.map(r => `
         <tr class="hover:bg-gray-50 transition align-top">
-          <td class="px-2.5 py-2.5 font-mono text-xs text-gray-500 break-words">${escapeHtml(String(r.id))}</td>
-          <td class="px-2.5 py-2.5 text-gray-700 font-medium whitespace-nowrap">${escapeHtml(formatDateDisplay(r.date))}</td>
-          <td class="px-2.5 py-2.5 font-medium text-slateNavy break-words">${escapeHtml(r.supplier)}</td>
-          <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.item)}</td>
-          <td class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.department || '')}</td>
-          <td class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(r.amount)}</td>
-          <td class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(r.po)}</td>
-          <td class="px-2.5 py-2.5 font-mono text-xs break-words ${r.voucher ? 'text-brandTeal font-semibold' : 'text-gray-400 italic'}">${r.voucher ? escapeHtml(r.voucher) : '—'}</td>
-          <td class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(r.deliveryDate))}</td>
+          <td data-label="ID" class="px-2.5 py-2.5 font-mono text-xs text-gray-500 break-words">${escapeHtml(String(r.id))}</td>
+          <td data-label="Date" class="px-2.5 py-2.5 text-gray-700 font-medium whitespace-nowrap">${escapeHtml(formatDateDisplay(r.date))}</td>
+          <td data-label="Supplier Name" class="px-2.5 py-2.5 font-medium text-slateNavy break-words">${escapeHtml(r.supplier)}</td>
+          <td data-label="Description Item" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.item)}</td>
+          <td data-label="Department" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.department || '')}</td>
+          <td data-label="Amount (RM)" class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(r.amount)}</td>
+          <td data-label="PO Number" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(r.po)}</td>
+          <td data-label="Voucher No." class="px-2.5 py-2.5 font-mono text-xs break-words ${r.voucher ? 'text-brandTeal font-semibold' : 'text-gray-400 italic'}">${r.voucher ? escapeHtml(r.voucher) : '—'}</td>
+          <td data-label="Delivery Date" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(r.deliveryDate))}</td>
         </tr>
       `).join('');
       renderPager(totalPages);

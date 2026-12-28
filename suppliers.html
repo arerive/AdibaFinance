@@ -26,6 +26,15 @@
   </script>
   <style>
     body { font-family: 'Inter', sans-serif; }
+    @media (max-width: 639.98px) {
+      table.responsive-table thead { display: none; }
+      table.responsive-table, table.responsive-table tbody { display: block; width: 100%; }
+      table.responsive-table tr { display: block; width: 100%; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
+      table.responsive-table tbody tr:last-child { border-bottom: none; }
+      table.responsive-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 16px; white-space: normal !important; text-align: right; }
+      table.responsive-table td:not([colspan])::before { content: attr(data-label); flex-shrink: 0; font-weight: 600; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #9CA3AF; text-align: left; }
+      table.responsive-table td[colspan] { display: block; text-align: center; padding: 28px 16px; }
+    }
   </style>
 </head>
 <body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
@@ -113,7 +122,7 @@
         <p class="text-xs text-gray-500">Ranked by total spend across every record.</p>
       </div>
       <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <table class="responsive-table min-w-full divide-y divide-gray-200 text-sm">
           <thead class="bg-gray-50">
             <tr>
               <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">#</th>
@@ -383,11 +392,11 @@
       } else {
         tbody.innerHTML = entries.map((e, i) => `
           <tr class="hover:bg-gray-50 transition">
-            <td class="px-4 py-3 text-gray-400 font-mono text-xs">${i + 1}</td>
-            <td class="px-4 py-3 font-medium text-slateNavy">${e.supplier.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
-            <td class="px-4 py-3 text-right text-gray-700">${e.count}</td>
-            <td class="px-4 py-3 text-right font-semibold text-slateNavy">${formatRM(e.total)}</td>
-            <td class="px-4 py-3 text-right text-gray-500">${e.share.toFixed(1)}%</td>
+            <td data-label="Rank" class="px-4 py-3 text-gray-400 font-mono text-xs">${i + 1}</td>
+            <td data-label="Supplier" class="px-4 py-3 font-medium text-slateNavy">${e.supplier.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+            <td data-label="Records" class="px-4 py-3 text-right text-gray-700">${e.count}</td>
+            <td data-label="Total (RM)" class="px-4 py-3 text-right font-semibold text-slateNavy">${formatRM(e.total)}</td>
+            <td data-label="% of Total" class="px-4 py-3 text-right text-gray-500">${e.share.toFixed(1)}%</td>
           </tr>
         `).join('');
       }
