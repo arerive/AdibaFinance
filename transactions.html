@@ -162,9 +162,13 @@
 
           <div>
 
-            <label for="editDate" class="block text-xs font-semibold text-gray-600 mb-1">Date (dd/mm/yyyy)</label>
+            <label for="editDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Date (dd/mm/yyyy)</label>
 
-            <input id="editDate" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <div class="flex gap-2">
+              <select id="editDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="editDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="editDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
 
           </div>
 
@@ -206,9 +210,13 @@
 
           <div>
 
-            <label for="editDeliveryDate" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy)</label>
+            <label for="editDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy)</label>
 
-            <input id="editDeliveryDate" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+            <div class="flex gap-2">
+              <select id="editDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="editDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="editDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
 
           </div>
 
@@ -373,6 +381,46 @@
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
     };
     const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // ---- dd/mm/yyyy date pickers (Day / Month / Year selects) ----
+    // Year dropdown is a rolling window: 5 years back + 5 years ahead of the
+    // current year. Options are rebuilt every time a modal opens, so the
+    // window automatically adds/removes years as time passes.
+    function buildDateSelects(prefix) {
+      const dd = document.getElementById(prefix + 'Dd');
+      const mm = document.getElementById(prefix + 'Mm');
+      const yy = document.getElementById(prefix + 'Yy');
+      if (!dd || !mm || !yy) return;
+      const y = new Date().getFullYear();
+      const years = [];
+      for (let v = y - 5; v <= y + 5; v++) years.push(String(v));
+      yy.innerHTML = '<option value="">Year</option>' + years.map(v => `<option value="${v}">${v}</option>`).join('');
+      const MONTHS = [['01','Jan'],['02','Feb'],['03','Mar'],['04','Apr'],['05','May'],['06','Jun'],['07','Jul'],['08','Aug'],['09','Sep'],['10','Oct'],['11','Nov'],['12','Dec']];
+      mm.innerHTML = '<option value="">Month</option>' + MONTHS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+      dd.innerHTML = '<option value="">Day</option>' + Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(v => `<option value="${v}">${parseInt(v, 10)}</option>`).join('');
+    }
+
+    function fillDateSelects(prefix, iso) {
+      buildDateSelects(prefix);
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const yy = document.getElementById(prefix + 'Yy');
+      if (m && !Array.from(yy.options).some(o => o.value === m[1])) {
+        // Record's year falls outside the 5-back/5-ahead window; keep it editable.
+        yy.insertAdjacentHTML('afterbegin', `<option value="${m[1]}">${m[1]}</option>`);
+      }
+      document.getElementById(prefix + 'Dd').value = m ? String(parseInt(m[3], 10)).padStart(2, '0') : '';
+      document.getElementById(prefix + 'Mm').value = m ? m[2] : '';
+      yy.value = m ? m[1] : '';
+    }
+
+    function readDateSelects(prefix) {
+      const d = document.getElementById(prefix + 'Dd').value;
+      const m = document.getElementById(prefix + 'Mm').value;
+      const y = document.getElementById(prefix + 'Yy').value;
+      if (!d && !m && !y) return { iso: '' };                 // fully empty -> stays empty
+      if (d && m && y) return { iso: y + '-' + m + '-' + d }; // complete -> ISO
+      return { iso: null };                                   // partially picked -> error
+    }
 
     function toIsoDate(v) {
       if (v == null || v === '') return '';
@@ -722,14 +770,14 @@
       if (!row) return;
       activeEditId = id;
       document.getElementById('editIdLabel').textContent = '#' + String(row.id);
-      document.getElementById('editDate').value = formatDateDisplay(row.date || '');
+      fillDateSelects('editDate', row.date || '');
       document.getElementById('editSupplier').value = row.supplier || '';
       document.getElementById('editItem').value = row.item || '';
       document.getElementById('editDepartment').value = row.department || '';
       document.getElementById('editAmount').value = row.amount != null ? row.amount : '';
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
-      document.getElementById('editDeliveryDate').value = formatDateDisplay(row.deliveryDate || '');
+      fillDateSelects('editDeliveryDate', row.deliveryDate || '');
       const modal = document.getElementById('editEntryModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -773,13 +821,11 @@
       e.preventDefault();
       const row = records.find(r => String(r.id) === String(activeEditId));
       if (!row) { closeEditModal(); return; }
-      const dateIso = toIsoDate(document.getElementById('editDate').value.trim());
-      const delIso = toIsoDate(document.getElementById('editDeliveryDate').value.trim());
-      const okDate = document.getElementById('editDate').value.trim() === '' || /^\d{4}-\d{2}-\d{2}$/.test(dateIso);
-      const okDel = document.getElementById('editDeliveryDate').value.trim() === '' || /^\d{4}-\d{2}-\d{2}$/.test(delIso);
-      if (!okDate || !okDel) { showToast('Dates must be dd/mm/yyyy, e.g. 28/12/2026'); return; }
-      row.date = dateIso;
-      row.deliveryDate = delIso;
+      const datePart = readDateSelects('editDate');
+      const delPart = readDateSelects('editDeliveryDate');
+      if (datePart.iso === null || delPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
+      row.date = datePart.iso;
+      row.deliveryDate = delPart.iso;
       row.supplier = document.getElementById('editSupplier').value.trim();
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
