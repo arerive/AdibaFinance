@@ -257,11 +257,11 @@
 
     <!-- KPI Cards -->
 
-    <section>
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
       <!-- Total Spend -->
 
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-brandTeal">
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-brandTeal">
 
         <div class="flex items-center justify-between">
 
@@ -281,7 +281,31 @@
 
         <p id="kpiTotalSpend" class="mt-2 text-2xl font-bold text-slateNavy">RM 0.00</p>
 
-        <p id="kpiTotalRows" class="mt-1 text-xs text-gray-500">0 line items</p>
+      </div>
+
+      <!-- Total Transactions -->
+
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-slateNavy">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Transactions</p>
+
+          <span class="p-2 rounded-lg bg-gray-100 text-slateNavy">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h6m-6 4h6m-6-8h2" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiTotalRecords" class="mt-2 text-2xl font-bold text-slateNavy">0</p>
+
+        <p class="mt-1 text-xs text-gray-500">transaction records</p>
 
       </div>
 
@@ -302,7 +326,7 @@
 
       <!-- Monthly Spend Trend (Line Chart) -->
 
-      <div class="lg:col-span-6 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
 
         <div class="flex items-center justify-between mb-4">
 
@@ -324,11 +348,13 @@
 
       <!-- Spend by Supplier (Horizontal Bar Chart) -->
 
-      <div class="lg:col-span-6 bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
 
         <div class="flex items-center justify-between mb-4">
 
-          <h2 class="text-sm font-bold text-slateNavy">Spend by Supplier (RM)</h2>
+          <h2 class="text-sm font-bold text-slateNavy">Spend by Supplier</h2>
+
+          <p class="text-xs text-gray-500">Top 10 by total spend · amounts on bars</p>
 
           <span class="text-xs text-gray-400">Top 10 · <a href="suppliers.html" target="_blank" rel="noopener" class="text-brandTeal font-semibold hover:underline cursor-pointer">See more</a></span>
 
@@ -401,6 +427,12 @@
           </tbody>
 
         </table>
+
+      </div>
+
+      <div class="px-5 py-3 border-t border-gray-200 bg-gray-50 text-center">
+
+        <a href="transactions.html" target="_blank" rel="noopener" class="text-sm font-semibold text-brandTeal hover:underline cursor-pointer">See all <span id="seeAllCount">0</span> transactions →</a>
 
       </div>
 
@@ -1305,13 +1337,44 @@
 
       document.getElementById('kpiTotalSpend').textContent = formatRM(totalSpend);
 
-      document.getElementById('kpiTotalRows').textContent = `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
+      document.getElementById('kpiTotalRecords').textContent = rows.length.toLocaleString('en-MY');
 
     }
 
 
 
     // Update Charts
+
+    // Compact amount label for bars: RM 812.5K / RM 1.2M
+    const compactRM = (v) => {
+      const n = Number(v) || 0;
+      if (n >= 1e6) return 'RM ' + (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1e3) return 'RM ' + Math.round(n / 1e3) + 'K';
+      return 'RM ' + n.toLocaleString('en-MY');
+    };
+
+    // Draws the amount inside each supplier bar (outside when the bar is short).
+    const barAmounts = {
+      id: 'barAmounts',
+      afterDatasetsDraw(chart) {
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data) return;
+        const values = chart.data.datasets[0].data;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.textBaseline = 'middle';
+        meta.data.forEach((bar, i) => {
+          if (!bar) return;
+          const label = compactRM(values[i]);
+          const inside = bar.width > ctx.measureText(label).width + 14;
+          ctx.fillStyle = inside ? '#FFFFFF' : '#334155';
+          ctx.textAlign = inside ? 'right' : 'left';
+          ctx.fillText(label, inside ? bar.x - 8 : bar.x + 8, bar.y);
+        });
+        ctx.restore();
+      }
+    };
 
     function updateCharts(rows) {
 
@@ -1453,11 +1516,25 @@
 
             data: supplierValues,
 
-            backgroundColor: '#1F2937',
+            backgroundColor: (ctx) => {
+
+              const c = ctx.chart;
+
+              const g = c.ctx.createLinearGradient(0, 0, c.width, 0);
+
+              g.addColorStop(0, '#14B8A6');
+
+              g.addColorStop(1, '#0F766E');
+
+              return g;
+
+            },
 
             hoverBackgroundColor: '#0F766E',
 
-            borderRadius: 6,
+            borderRadius: 8,
+
+            borderSkipped: false,
 
             barThickness: 20
 
@@ -1473,11 +1550,19 @@
 
           maintainAspectRatio: false,
 
+          layout: { padding: { right: 56 } },
+
           plugins: {
 
             legend: { display: false },
 
             tooltip: {
+
+              backgroundColor: '#1F2937',
+
+              padding: 10,
+
+              displayColors: false,
 
               callbacks: {
 
@@ -1491,21 +1576,23 @@
 
           scales: {
 
-            x: {
+            x: { display: false, beginAtZero: true },
 
-              beginAtZero: true,
+            y: {
 
-              grid: { color: '#F3F4F6' },
+              grid: { display: false },
 
-              ticks: { callback: (v) => 'RM ' + v.toLocaleString() }
+              border: { display: false },
 
-            },
+              ticks: { color: '#374151', font: { size: 12, weight: '500' } }
 
-            y: { grid: { display: false } }
+            }
 
           }
 
-        }
+        },
+
+        plugins: [barAmounts]
 
       });
 
@@ -1517,11 +1604,19 @@
 
     // Update Transactions Table
 
+    const VISIBLE_ROWS = 25; // full list lives on transactions.html
+
     function updateTable(rows) {
 
       const tbody = document.getElementById('transactionsBody');
 
-      document.getElementById('tableCountBadge').textContent = `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
+      const visible = rows.slice(0, VISIBLE_ROWS);
+
+      document.getElementById('tableCountBadge').textContent = rows.length > VISIBLE_ROWS
+        ? `Showing ${VISIBLE_ROWS} of ${rows.length} records`
+        : `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
+
+      document.getElementById('seeAllCount').textContent = rows.length.toLocaleString('en-MY');
 
 
 
@@ -1535,7 +1630,7 @@
 
 
 
-      tbody.innerHTML = rows.map(row => {
+      tbody.innerHTML = visible.map(row => {
 
         return `
 

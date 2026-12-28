@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All Transactions | Procurement &amp; Voucher Spend Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slateNavy: '#1F2937',
+            brandTeal: '#0F766E',
+            brandTealLight: '#14B8A6',
+            canvasGray: '#F4F5F7'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
+
+  <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">All Transactions</h1>
+        <p class="text-xs text-gray-300">Every record from your connected Google Sheet</p>
+      </div>
+      <a href="./" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+        </svg>
+        Dashboard
+      </a>
+    </div>
+  </header>
+
+  <div id="sourceBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+    <div id="sourceBannerBox" class="rounded-lg border px-4 py-2.5 text-sm"></div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slateNavy">Procurement Transactions</h2>
+          <p class="text-xs text-gray-500"><span id="txCountLabel">0 records</span> · sorted by ID</p>
+        </div>
+        <div class="relative">
+          <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+          </svg>
+          <input id="txSearch" type="text" placeholder="Search ID, date, supplier, item, PO, voucher..." class="w-full sm:w-80 rounded-lg border border-gray-300 bg-gray-50 pl-9 pr-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal" />
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200 text-sm">
+          <thead class="bg-gray-50 sticky top-[72px] z-10">
+            <tr>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">ID</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Date</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Supplier Name</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Description Item</th>
+              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Amount (RM)</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">PO Number</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Voucher Number</th>
+            </tr>
+          </thead>
+          <tbody id="txBody" class="divide-y divide-gray-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ---- Shared data-source logic (same connection as the dashboard) ----
+
+    const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
+    const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
+    const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
+    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
+
+    let googleToken = null;
+    let googleTokenExpiry = 0;
+    let googleTokenClient = null;
+    let lastSheetTab = null;
+
+    const googleClientId = () => localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
+    const googleSheetId = () => localStorage.getItem(LS_GOOGLE_SHEET_ID) || '';
+    const isGoogleConnected = () => !!(googleSheetId() && googleClientId());
+
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-src="' + src + '"]');
+        if (existing) { resolve(); return; }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.setAttribute('data-src', src);
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    function requestGoogleToken(prompt) {
+      return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
+        if (!googleTokenClient) {
+          googleTokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: googleClientId(),
+            scope: GOOGLE_SCOPES,
+            callback: (resp) => {
+              if (resp && resp.error) { reject(new Error(resp.error)); return; }
+              googleToken = resp.access_token;
+              googleTokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
+              resolve(googleToken);
+            },
+            error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
+          });
+        }
+        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
+      }));
+    }
+
+    async function getGoogleToken(forcePrompt) {
+      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
+      return requestGoogleToken(forcePrompt);
+    }
+
+    async function sheetsApi(method, pathSuffix, body) {
+      const token = await getGoogleToken();
+      const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + pathSuffix, {
+        method: method,
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.status === 401) { googleToken = null; throw new Error('Google token expired'); }
+      if (!res.ok) throw new Error('Sheets API ' + res.status + ': ' + (await res.text()).slice(0, 200));
+      return res.json();
+    }
+
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id',
+      date: 'date', entrydate: 'date',
+      supplier: 'supplier', suppliername: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      po: 'po', ponumber: 'po', pono: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+    };
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    function toIsoDate(v) {
+      if (v == null || v === '') return '';
+      if (typeof v === 'number' && isFinite(v)) {
+        const d = new Date(Math.round((v - 25569) * 86400000));
+        return d.toISOString().slice(0, 10);
+      }
+      const s = String(v).trim();
+      let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+      if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+      m = s.replace(/\s+/g, '').match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (m) {
+        let a = parseInt(m[1], 10), b = parseInt(m[2], 10), y = parseInt(m[3], 10);
+        if (y < 100) y += 2000;
+        let day = a, month = b;
+        if (a <= 12 && b > 12) { month = a; day = b; }
+        return y + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      }
+      return s;
+    }
+
+    function formatDateDisplay(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+    }
+
+    function parseAmount(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function sheetRowsToRecords(rows) {
+      if (!rows.length) return [];
+      const headerRow = rows[0];
+      const canonIdx = {};
+      const extraCols = [];
+      headerRow.forEach((h, idx) => {
+        const key = HEADER_ALIASES[normHeader(h)];
+        if (key) {
+          if (canonIdx[key] == null) canonIdx[key] = idx;
+        } else if (String(h == null ? '' : h).trim() !== '') {
+          extraCols.push({ index: idx, name: String(h) });
+        }
+      });
+      if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return [];
+      const out = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
+        const get = j => (j != null && j >= 0 && r[j] != null) ? r[j] : '';
+        const rec = {
+          id: String(get(canonIdx.id)).trim() === '' ? i : get(canonIdx.id),
+          date: toIsoDate(get(canonIdx.date)),
+          supplier: String(get(canonIdx.supplier)).trim(),
+          item: String(get(canonIdx.item)).trim(),
+          amount: parseAmount(get(canonIdx.amount)),
+          po: String(get(canonIdx.po)).trim(),
+          voucher: String(get(canonIdx.voucher)).trim()
+        };
+        extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
+        const labelHit = r.some(c => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(c == null ? '' : c).trim()));
+        const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+        if (labelHit && rec.po === '' && !hasRealDate) rec.isSummary = true;
+        out.push(rec);
+      }
+      return out;
+    }
+
+    function normalizeRecords(arr) {
+      const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
+      return list.map((r, i) => {
+        const rec = {
+          id: r.id != null ? r.id : Date.now() + i,
+          date: String(r.date || ''),
+          supplier: String(r.supplier || ''),
+          item: String(r.item || ''),
+          amount: parseFloat(r.amount) || 0,
+          po: String(r.po || ''),
+          voucher: r.voucher != null ? String(r.voucher) : ''
+        };
+        Object.keys(r).forEach(k => { if (!(k in rec)) rec[k] = r[k]; });
+        if (r.isSummary) rec.isSummary = true;
+        return rec;
+      });
+    }
+
+    let records = [];
+
+    function setBanner(kind, detail) {
+      const banner = document.getElementById('sourceBanner');
+      const box = document.getElementById('sourceBannerBox');
+      const n = records.filter(r => !r.isSummary).length;
+      const total = records.filter(r => !r.isSummary).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const styles = {
+        sheet: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
+                 text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + (lastSheetTab ? ' · tab “' + lastSheetTab + '”' : '') + ' · ' + n + ' records · ' + formatRM(total) + ' total' },
+        local: { cls: 'border-gray-200 bg-gray-50 text-gray-700',
+                 text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' },
+        empty: { cls: 'border-amber-200 bg-amber-50 text-amber-900',
+                 text: 'No data loaded — open the dashboard and connect your Google Sheet first, then revisit this page.' },
+        error: { cls: 'border-red-200 bg-red-50 text-red-700',
+                 text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + ' — retry, or reconnect from the dashboard.' }
+      };
+      const s = styles[kind] || styles.empty;
+      box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
+      box.textContent = s.text;
+      banner.classList.remove('hidden');
+    }
+
+    async function loadData() {
+      if (isGoogleConnected()) {
+        try {
+          const meta = await sheetsApi('GET', googleSheetId() + '?fields=sheets.properties.title');
+          const title = meta.sheets[0].properties.title;
+          lastSheetTab = title;
+          const data = await sheetsApi('GET', googleSheetId() + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
+          records = normalizeRecords(sheetRowsToRecords(data.values || []));
+          setBanner('sheet');
+          return;
+        } catch (e) {
+          console.warn('Google Sheet load failed:', e);
+          setBanner('error', (e && e.message) || 'unknown error');
+          return;
+        }
+      }
+      try {
+        const res = await fetch('/api/procurement', { cache: 'no-store' });
+        if (res.ok) {
+          records = normalizeRecords(await res.json());
+          setBanner(records.length > 0 ? 'local' : 'empty');
+          return;
+        }
+      } catch (e) { /* no local API */ }
+      records = [];
+      setBanner('empty');
+    }
+
+    // ---- Rendering ----
+
+    const escapeHtml = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    function numericId(r) {
+      const n = parseFloat(String(r.id));
+      return isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById('txBody');
+      const sorted = rows.filter(r => !r.isSummary).slice().sort((a, b) => numericId(a) - numericId(b));
+      document.getElementById('txCountLabel').textContent = sorted.length.toLocaleString('en-MY') + ' record' + (sorted.length !== 1 ? 's' : '');
+      if (!sorted.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-gray-400 text-sm">' + (records.length === 0 ? 'No data loaded — connect your Google Sheet from the dashboard first.' : 'No transactions match your search.') + '</td></tr>';
+        return;
+      }
+      tbody.innerHTML = sorted.map(r => `
+        <tr class="hover:bg-gray-50 transition">
+          <td class="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-500">${escapeHtml(String(r.id))}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-gray-700 font-medium">${escapeHtml(formatDateDisplay(r.date))}</td>
+          <td class="px-4 py-3 whitespace-nowrap font-medium text-slateNavy">${escapeHtml(r.supplier)}</td>
+          <td class="px-4 py-3 text-gray-700">${escapeHtml(r.item)}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-right font-semibold text-slateNavy">${formatRM(r.amount)}</td>
+          <td class="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-700">${escapeHtml(r.po)}</td>
+          <td class="px-4 py-3 whitespace-nowrap font-mono text-xs ${r.voucher ? 'text-brandTeal font-semibold' : 'text-gray-400 italic'}">${r.voucher ? escapeHtml(r.voucher) : '—'}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('txSearch').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      if (!q) { renderTable(records); return; }
+      const filtered = records.filter(r => {
+        if (r.isSummary) return false;
+        const hay = `${r.id} ${formatDateDisplay(r.date)} ${r.supplier} ${r.item} ${r.po} ${r.voucher}`.toLowerCase();
+        return hay.includes(q);
+      });
+      renderTable(filtered);
+    });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadData();
+      renderTable(records);
+    });
+  </script>
+</body>
+</html>
