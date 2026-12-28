@@ -1023,9 +1023,10 @@
         return d.toISOString().slice(0, 10);
       }
       const s = String(v).trim();
-      let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
       if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
-      m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
+      // Tolerate spaces around separators ("dd/ mm/ yyyy"), dots and dashes.
+      m = s.replace(/\s+/g, '').match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
       if (m) {
         let a = parseInt(m[1], 10), b = parseInt(m[2], 10), y = parseInt(m[3], 10);
         if (y < 100) y += 2000;
@@ -1034,6 +1035,13 @@
         return y + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
       }
       return s;
+    }
+
+    // Display dates as dd/mm/yyyy (Malaysian convention). Non-ISO values are
+    // shown unchanged.
+    function formatDateDisplay(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
     }
 
     // Parse an amount cell that may be a number or formatted text ("1,450.00").
@@ -1859,7 +1867,7 @@
 
           <tr class="hover:bg-gray-50 transition">
 
-            <td class="px-4 py-3 whitespace-nowrap text-gray-700 font-medium">${escapeHtml(row.date)}</td>
+            <td class="px-4 py-3 whitespace-nowrap text-gray-700 font-medium">${escapeHtml(formatDateDisplay(row.date))}</td>
 
             <td class="px-4 py-3 whitespace-nowrap font-medium text-slateNavy">${escapeHtml(row.supplier)}</td>
 
