@@ -38,5 +38,5 @@ exit
 :failed
 echo.
 echo Automatic install failed. Please install Python 3 manually from https://www.python.org/downloads/
-echo (tick "Add python.exe to PATH" during install), then double-click open-site.bat again.
+echo (tick "Add python.exe to PATH" during install), then double-click AdibaFinance.bat again.
 pause
