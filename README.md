@@ -73,7 +73,7 @@ Excel file to `docs/data/database.xlsx` (or a CSV to
 dashboard then loads from that file, and every Add/Edit inside
 the dashboard saves straight back into it (headers, column
 order, extra columns, title rows and TOTAL rows are preserved;
-a “Loaded from linked file …” banner confirms the mode). If the workbook has several sheets — e.g. one tab per year (2024, 2025, 2026) — the dashboard shows a **tab per sheet** above the table: switching tabs loads that sheet, and Add/Edit saves back to the selected sheet only, leaving other years untouched (your choice is remembered). For single-sheet sources the tabs instead filter by the years present in the data. To
+a “Loaded from linked file …” banner confirms the mode). If the workbook has several sheets — e.g. one tab per year (2024, 2025, 2026) — the dashboard shows a **tab per sheet** above the table: switching tabs loads that sheet, and Add/Edit saves back to the selected sheet only, leaving other years untouched (your choice is remembered). For single-sheet sources the tabs instead filter by the years present in the data. Use **+ Add Year** above the table to add a year yourself: on a linked Excel it creates that sheet in your workbook (headers copied from the current sheet) and switches to it; elsewhere it adds a remembered year-filter tab. To
 link a file stored elsewhere, set
 `FINANCE_DB_FILE=/path/to/database.xlsx` in the environment
 before `python server.py`. Without a linked file, edits save

@@ -421,6 +421,73 @@ def write_xlsx_sheet(path, sheet_name, rows):
     os.replace(tmp, path)
 
 
+def add_xlsx_sheet(path, name):
+    """Add a sheet to the workbook (header row copied from the first
+    sheet). Returns (sheet_names, existed_already)."""
+    name = str(name or '').strip()
+    if not name:
+        raise ValueError('Sheet name is empty')
+    if len(name) > 31:
+        raise ValueError('Sheet names are at most 31 characters')
+    if re.search(r'[\[\]:*?/\\]', name) or name.startswith("'") or name.endswith("'"):
+        raise ValueError("Sheet name contains invalid characters: [ ] : * ? / \\")
+    sheets = xlsx_sheet_map(path)
+    names = [n for n, _ in sheets]
+    if name in names:
+        return names, True
+    # Template header from the first sheet's header row.
+    header = []
+    if sheets:
+        first_rows = read_xlsx_rows(path, sheets[0][0])
+        if first_rows:
+            header = list(first_rows[find_header_row(first_rows)])
+    with zipfile.ZipFile(path, 'r') as zin:
+        order = zin.namelist()
+        entries = {n: zin.read(n) for n in order}
+    k = 1
+    while f'xl/worksheets/sheet{k}.xml' in entries:
+        k += 1
+    new_part = f'xl/worksheets/sheet{k}.xml'
+    wb_xml = entries['xl/workbook.xml'].decode('utf-8')
+    rels_xml = entries.get('xl/_rels/workbook.xml.rels', b'').decode('utf-8')
+    used_ids = set(re.findall(r'Id="([^"]+)"', rels_xml))
+    j = 1
+    while f'rId{j}' in used_ids:
+        j += 1
+    new_rid = f'rId{j}'
+    sheet_ids = [int(x) for x in re.findall(r'sheetId="(\d+)"', wb_xml)]
+    new_sheet_id = (max(sheet_ids) + 1) if sheet_ids else 1
+    if '</sheets>' not in wb_xml:
+        raise ValueError('workbook.xml has no sheets element')
+    esc_name = escape(name, {'"': '&quot;'})
+    sheet_el = f'<sheet name="{esc_name}" sheetId="{new_sheet_id}" r:id="{new_rid}"/>'
+    wb_xml = wb_xml.replace('</sheets>', sheet_el + '</sheets>', 1)
+    if 'xmlns:r=' not in wb_xml:
+        wb_xml = re.sub(r'<workbook\b', '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"', wb_xml, count=1)
+    entries['xl/workbook.xml'] = wb_xml.encode('utf-8')
+    rel_el = f'<Relationship Id="{new_rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{k}.xml"/>'
+    if '</Relationships>' in rels_xml:
+        rels_xml = rels_xml.replace('</Relationships>', rel_el + '</Relationships>', 1)
+    else:
+        rels_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    + rel_el + '</Relationships>')
+        order.append('xl/_rels/workbook.xml.rels')
+    entries['xl/_rels/workbook.xml.rels'] = rels_xml.encode('utf-8')
+    ct = entries.get('[Content_Types].xml', b'').decode('utf-8')
+    if f'PartName="/{new_part}"' not in ct and '</Types>' in ct:
+        override = f'<Override PartName="/{new_part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        entries['[Content_Types].xml'] = ct.replace('</Types>', override + '</Types>', 1).encode('utf-8')
+    entries[new_part] = build_sheet_xml([header] if header else []).encode('utf-8')
+    order.append(new_part)
+    tmp = path + '.tmp'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for n in order:
+            zout.writestr(n, entries[n])
+    os.replace(tmp, path)
+    return [n for n, _ in xlsx_sheet_map(path)], False
+
+
 def write_csv(path, rows):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8', newline='') as f:
@@ -495,8 +562,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/meta":
-            _, _, name = linked_file()
-            self._send_json({"linked": name, "sheets": linked_sheet_names() if name else []})
+            _, kind, name = linked_file()
+            self._send_json({"linked": name, "kind": kind, "sheets": linked_sheet_names() if name else []})
             return
         if parsed.path == "/api/procurement":
             path, _, _ = linked_file()
@@ -523,6 +590,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/sheets":
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            if length > MAX_BODY_BYTES:
+                self._send_json({"error": "Body too large (max 10 MB)"}, status=413)
+                return
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except json.JSONDecodeError:
+                self._send_json({"error": "Invalid JSON body"}, status=400)
+                return
+            path, kind, _ = linked_file()
+            if not path or kind != 'xlsx':
+                self._send_json({"error": "New tabs can only be added to a linked Excel (.xlsx) file"}, status=400)
+                return
+            try:
+                sheets, existed = add_xlsx_sheet(path, body.get('name'))
+                self._send_json({"ok": True, "exists": existed, "sheets": sheets})
+            except ValueError as e:
+                self._send_json({"error": str(e)}, status=400)
+            except Exception as e:
+                self._send_json({"error": str(e)}, status=500)
+            return
         if parsed.path == "/api/procurement":
             length = int(self.headers.get("Content-Length", 0) or 0)
             if length > MAX_BODY_BYTES:
