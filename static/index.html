@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Dashboard — Auto-reads DB headers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">💰</span><div>
+    <h1>Finance Dashboard</h1>
+    <p id="dbInfo">Connecting to database…</p>
+  </div></div>
+  <div class="topbar-actions">
+    <label class="auto-refresh"><input type="checkbox" id="autoRefresh" checked> Auto-refresh</label>
+    <span id="lastUpdated" class="muted"></span>
+    <button id="refreshBtn" class="btn-primary">↻ Refresh schema</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>Tables found in database</h2>
+      <span class="hint">Discovered automatically — no table/column names are hardcoded</span>
+    </div>
+    <div id="tableTabs" class="tabs"></div>
+  </section>
+
+  <section id="kpiRow" class="kpi-row"></section>
+
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Charts (auto-generated)</h2><span class="hint" id="chartHint"></span></div>
+      <div class="chart-block"><h3 id="barChartTitle"></h3><canvas id="barChart" height="180"></canvas></div>
+      <div class="chart-block"><h3 id="lineChartTitle"></h3><canvas id="lineChart" height="180"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Database headers (schema)</h2><span class="hint">Live from the DB — add a column in the DB, it's here on refresh</span></div>
+      <div class="table-wrap"><table id="schemaTable">
+        <thead><tr><th>#</th><th>Header / Column</th><th>DB type</th><th>Kind</th><th>PK</th><th>Not null</th><th>Distinct</th><th>Nulls</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 id="dataTitle">Data</h2>
+      <input id="search" type="search" placeholder="Search all columns…">
+    </div>
+    <div class="table-wrap"><table id="dataTable"><thead></thead><tbody></tbody></table></div>
+    <p class="muted" id="rowInfo"></p>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

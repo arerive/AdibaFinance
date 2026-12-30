@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# Generated sample database (recreated automatically on first run)
+data/*.db
