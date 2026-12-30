@@ -4,3 +4,6 @@ __pycache__/
 data/*.db
 data/.source.json
 data/uploads/
+
+# Localhost site data (saved dashboard records)
+docs/data/
