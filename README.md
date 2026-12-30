@@ -45,6 +45,15 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 Database System** site in `docs/` (dashboard, transactions and
 suppliers pages, Google Drive connect) runs on your own PC:
 
+**1-click (recommended):** double-click **`docs/open-site.vbs`**
+(Windows) or run **`./docs/open-site.sh`** (Mac/Linux). The server
+starts hidden — no console window — and your browser opens
+http://localhost:8000/ automatically. Double-clicking again just
+reopens the browser. Stop it anytime with `docs/stop-site.bat`
+(Windows) or `./docs/stop-site.sh`.
+
+Manual alternative:
+
 ```sh
 cd docs
 python server.py        # Python 3, standard library only — nothing to install
