@@ -8,11 +8,11 @@ cd "$(dirname "$0")" || exit 1
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Python 3 not found on this PC."
     if [ "$(uname)" = "Darwin" ]; then
-        echo "Starting Apple's Python installer - finish the prompt, then run ./open-site.sh again."
+        echo "Starting Apple's Python installer - finish the prompt, then run ./AdibaFinance.sh again."
         xcode-select --install
     else
         echo "Install it with: sudo apt-get install python3   (or your distro's equivalent)"
-        echo "Then run ./open-site.sh again."
+        echo "Then run ./AdibaFinance.sh again."
     fi
     exit 1
 fi

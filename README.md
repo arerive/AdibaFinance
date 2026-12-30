@@ -45,18 +45,18 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 Database System** site in `docs/` (dashboard, transactions and
 suppliers pages, Google Drive connect) runs on your own PC:
 
-**1-click (recommended):** double-click **`docs/open-site.vbs`**
-(Windows) or run **`./docs/open-site.sh`** (Mac/Linux). The server
+**1-click (recommended):** double-click **`docs/AdibaFinance.vbs`**
+(Windows) or run **`./docs/AdibaFinance.sh`** (Mac/Linux). The server
 starts hidden — no console window — and your browser opens
 http://localhost:8000/ automatically. Double-clicking again just
 reopens the browser. Stop it anytime with `docs/stop-site.bat`
 (Windows) or `./docs/stop-site.sh`.
 
-**New PC?** Python 3 is installed automatically: `open-site.vbs`
-hands over to **`docs/open-site.bat`**, which detects the missing
+**New PC?** Python 3 is installed automatically: `AdibaFinance.vbs`
+hands over to **`docs/AdibaFinance.bat`**, which detects the missing
 Python, installs it (via winget, falling back to the official
 python.org installer — per-user, no admin needed), then starts
-the site. On macOS, `open-site.sh` triggers Apple's Python
+the site. On macOS, `AdibaFinance.sh` triggers Apple's Python
 installer prompt.
 
 Manual alternative:

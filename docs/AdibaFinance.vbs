@@ -1,7 +1,7 @@
 ' Finance Database System - 1-click launcher (hidden server + open browser)
 ' Double-click: the localhost server starts with NO window, then your
 ' default browser opens http://localhost:8000/
-' On a brand-new PC without Python 3, this hands over to open-site.bat,
+' On a brand-new PC without Python 3, this hands over to AdibaFinance.bat,
 ' which installs Python 3 automatically (one time) and opens the site.
 ' If the server is already running, this just opens the browser again.
 Option Explicit
@@ -29,5 +29,5 @@ If launched Then
     sh.Run "http://localhost:8000/"
 Else
     ' No Python found: run the bootstrap (visible, installs Python, opens site)
-    sh.Run "cmd /c open-site.bat", 1, False
+    sh.Run "cmd /c AdibaFinance.bat", 1, False
 End If
