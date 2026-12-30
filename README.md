@@ -39,6 +39,21 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 # open http://localhost:8000
 ```
 
+### Deploy it live (public URL)
+
+The included `Dockerfile` / `render.yaml` make this a one-click deploy:
+
+- **Render (free):** New → Blueprint → select this repo → Deploy.
+  Or New → Web Service with build `pip install -r requirements.txt`,
+  start `python -u app.py`.
+- **Railway / Fly.io / any Docker host:** point it at this repo's
+  `Dockerfile`. The app listens on `$PORT` (default 8000).
+- **Your Google Sheet on the deployed site:** set the env var
+  `FINANCE_GOOGLE_SHEET_URL` to your link-shared sheet URL
+  (Render/Railway: Settings → Environment). Uploaded Excel files on
+  free tiers are kept in memory/ephemeral disk, so the env-var
+  Google Sheet connection is the durable option for a public deploy.
+
 ### Connect Google Sheets (live)
 
 In the dashboard's **📁 Data source** panel, paste your sheet's URL:
