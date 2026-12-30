@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Dashboard — Excel / Google Sheets / Database</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">💰</span><div>
+    <h1>Finance Dashboard</h1>
+    <p id="dbInfo">Connecting to data source…</p>
+  </div></div>
+  <div class="topbar-actions">
+    <label class="auto-refresh"><input type="checkbox" id="autoRefresh" checked> Auto-refresh</label>
+    <span id="lastUpdated" class="muted"></span>
+    <button id="refreshBtn" class="btn-primary">↻ Refresh / Re-sync</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>📁 Data source</h2>
+      <span id="sourceBadge" class="pill">…</span>
+    </div>
+    <p id="sourceDetail" class="muted">Loading…</p>
+    <p id="sourceError" class="error" hidden></p>
+    <div class="source-grid">
+      <div>
+        <h3>📊 Google Sheet</h3>
+        <p class="hint">Paste the link of a sheet shared as <em>“Anyone with the link can view”</em>. The top row of each tab becomes the headers.</p>
+        <div class="row">
+          <input id="googleUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/…">
+          <button id="googleConnectBtn" class="btn-primary">Connect</button>
+        </div>
+      </div>
+      <div>
+        <h3>📗 Excel / CSV file</h3>
+        <p class="hint">Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file (Google Sheets: File → Download → Microsoft Excel). Parsed in your browser — nothing is uploaded to a server.</p>
+        <div class="row">
+          <input id="fileInput" type="file" accept=".xlsx,.xlsm,.xls,.csv">
+          <span id="uploadStatus" class="muted"></span>
+        </div>
+      </div>
+    </div>
+    <details class="help">
+      <summary>How do I connect?</summary>
+      <ol>
+        <li><strong>Google Sheet (live):</strong> in the sheet click <em>Share</em> → under “General access” choose <em>Anyone with the link</em> → <em>Viewer</em>. Copy the browser URL and paste it above. Every <em>↻ Refresh / Re-sync</em> re-downloads the latest values.</li>
+        <li><strong>Excel file:</strong> upload the <code>.xlsx</code> here — it is parsed locally in your browser and remembered on this device.</li>
+        <li><strong>Header row:</strong> put column names in the first row of each sheet (e.g. Date · Category · Amount). Rename/add a column there and it appears here after re-sync/upload — no code change.</li>
+        <li><strong>Private sheet or browser blocked the fetch?</strong> Download it as .xlsx (File → Download → Microsoft Excel) and upload the file instead — that always works.</li>
+      </ol>
+      <button id="resetSampleBtn" class="btn-ghost" type="button">← Back to sample data</button>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Tables &amp; sheets found</h2>
+      <span class="hint">Discovered automatically — no table/column names are hardcoded</span>
+    </div>
+    <div id="tableTabs" class="tabs"></div>
+  </section>
+
+  <section id="kpiRow" class="kpi-row"></section>
+
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Charts (auto-generated)</h2><span class="hint" id="chartHint"></span></div>
+      <div class="chart-block"><h3 id="barChartTitle"></h3><canvas id="barChart" height="180"></canvas></div>
+      <div class="chart-block"><h3 id="lineChartTitle"></h3><canvas id="lineChart" height="180"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Headers (schema)</h2><span class="hint">Live from the source — add/rename a header there, it's here on refresh</span></div>
+      <div class="table-wrap"><table id="schemaTable">
+        <thead><tr><th>#</th><th>Header / Column</th><th>Kind</th><th>Count</th><th>Distinct</th><th>Nulls</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 id="dataTitle">Data</h2>
+      <input id="search" type="search" placeholder="Search all columns…">
+    </div>
+    <div class="table-wrap"><table id="dataTable"><thead></thead><tbody></tbody></table></div>
+    <p class="muted" id="rowInfo"></p>
+  </section>
+</main>
+
+<footer class="muted" style="text-align:center;padding:0 1rem 1.5rem">
+  Static GitHub Pages version — your files stay in your browser.
+  Full server version (SQLite/Google/Excel sync): run <code>python3 app.py</code> from the repo.
+</footer>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

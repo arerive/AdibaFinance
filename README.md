@@ -41,7 +41,16 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 
 ### Deploy it live (public URL)
 
-The included `Dockerfile` / `render.yaml` make this a one-click deploy:
+**GitHub Pages:** this repo is published at
+<https://arerive.github.io/Finance/> via `.github/workflows/pages.yml`
+(deploys on every push to `main`). Pages is static hosting, so that
+site is the self-contained browser version in `live/`: it parses
+Excel/CSV uploads locally (vendored SheetJS, Apache-2.0) and fetches
+Google Sheets directly from the browser — your files never touch a
+server. The full Python server below adds SQLite sources and
+server-side sync.
+
+**Container/PaaS:** the included `Dockerfile` / `render.yaml` make this a one-click deploy:
 
 - **Render (free):** New → Blueprint → select this repo → Deploy.
   Or New → Web Service with build `pip install -r requirements.txt`,
