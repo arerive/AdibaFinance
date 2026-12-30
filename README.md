@@ -1,14 +1,17 @@
-# Finance Dashboard — auto-reads database headers
+# Finance Dashboard — auto-reads headers from Excel / Google Sheets / a database
 
 **Yes, it's possible — this repo now does exactly that.** The dashboard
-contains **zero hardcoded table or column names**. On every request the
-server re-introspects the database, and the frontend builds the table
-headers, KPI cards, schema panel and charts from whatever it finds.
+contains **zero hardcoded table or column names**. It re-reads your
+source on refresh, and builds the table headers, KPI cards, schema
+panel and charts from whatever it finds.
 
-So if your database has a header like `amount`, `merchant_code` or
-`due_date`, the dashboard shows it automatically — and if you
-`ALTER TABLE ... ADD COLUMN` a new header, it appears on the next
-refresh (auto-refresh is on by default) with **no code change**.
+So if your sheet/database has a header like `amount`, `merchant_code`
+or `due_date`, the dashboard shows it automatically — and if you
+add/rename a column in the source, it appears on the next refresh
+with **no code change**.
+
+Supported sources: **Google Sheets** (paste a shared link), **Excel**
+(.xlsx upload or file path), **CSV**, and **SQLite** databases.
 
 ## How it works
 
@@ -36,23 +39,51 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 # open http://localhost:8000
 ```
 
-### Use your own database
+### Connect Google Sheets (live)
+
+In the dashboard's **📁 Data source** panel, paste your sheet's URL:
+
+1. In Google Sheets click **Share** → *General access* → **Anyone with
+   the link can view**.
+2. Copy the browser URL and paste it into the dashboard → **Connect**.
+   No API key needed — the server downloads the workbook via Google's
+   export link, so **every tab becomes a table with its real name**.
+3. **↻ Refresh / Re-sync** re-downloads the latest values. Renaming a
+   header in the sheet shows up here after a re-sync.
+
+Or start the server already connected:
+
+```bash
+FINANCE_GOOGLE_SHEET_URL='https://docs.google.com/spreadsheets/d/<id>/edit' python3 app.py
+```
+
+> Private/unshared sheets can't be fetched — the dashboard tells you
+> this. Fallback: **File → Download → Microsoft Excel (.xlsx)** in
+> Google Sheets, then upload that file below. Works identically.
+
+### Use an Excel or CSV file
+
+- **In the UI:** upload `.xlsx` / `.xlsm` / `.csv` in the Data source
+  panel (the choice is remembered across restarts), or
+- **By file path:** `FINANCE_DB_PATH=my-expenses.xlsx python3 app.py`
+  (re-saving the file is picked up automatically), or
+- **Import a CSV into SQLite:** `python3 scripts/import_csv.py expenses.csv`
+
+How headers are read from a sheet/file: the **first row with column
+names is the header row** (title rows above it are skipped), that row
+becomes the dashboard headers, and each tab/sheet becomes a table.
+Duplicate header names get a `_2` suffix. Excel dates and numbers are
+converted properly; formula cells show their last calculated values.
+Legacy `.xls`: re-save as `.xlsx` first.
+
+### Use your own SQLite database
 
 ```bash
 FINANCE_DB_PATH=/path/to/your.db python3 app.py
-# or: python3 app.py --port 8000
 ```
 
 Any SQLite file works — the dashboard adapts to whatever tables and
-headers are inside it. (For PostgreSQL/MySQL, the same introspection
-pattern applies via `information_schema.columns`; not wired up here —
-tell me if you need it.)
-
-### Import a CSV (first row becomes the headers)
-
-```bash
-python3 scripts/import_csv.py expenses.csv
-```
+headers are inside it, re-reading the schema on every request.
 
 ### Try the auto-read yourself
 
@@ -67,21 +98,34 @@ sqlite3 data/finance.db "ALTER TABLE transactions DROP COLUMN merchant_code;"
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/schema` | Every table + its headers (`name`, `type`, PK, not-null) and row count |
+| `GET /api/schema` | Current source + every table/sheet with its headers and row count |
 | `GET /api/stats?name=transactions` | Per-header stats (sum/avg/min/max, distinct, nulls, top values, time series) |
-| `GET /api/table?name=transactions&limit=100&q=…` | Rows with `headers` taken straight from the DB |
-| `GET /api/health` | Server + database status |
+| `GET /api/table?name=transactions&limit=100&q=…` | Rows with `headers` taken straight from the source |
+| `GET /api/health` | Server + current source status |
+| `POST /api/refresh` | Re-read the source (re-fetch Google Sheet / re-read Excel file) |
+| `POST /api/source/google` `{url}` | Connect a Google Sheet by URL |
+| `POST /api/upload` `{filename, content_base64}` | Upload an .xlsx/.csv file as the source |
+| `POST /api/source/sample` | Switch back to the sample SQLite data |
 
 ## Layout
 
-- `app.py` — server, schema auto-discovery, per-header stats, sample DB seed
+- `app.py` — server, Excel (.xlsx) parser, Google Sheets fetcher, schema
+  auto-discovery, per-header stats, sample DB seed
 - `static/` — dashboard frontend (`index.html`, `app.js`, `style.css`)
 - `scripts/import_csv.py` — CSV → SQLite table (headers from CSV first row)
-- `data/finance.db` — generated on first run, gitignored
+- `data/` — generated on first run and gitignored: sample DB, the
+  Excel/Google sync cache (`_synced.db`), uploads, saved source choice
 
 ## Verified
 
-`GET /api/schema` returns the sample tables' headers, and adding a
-column with `ALTER TABLE` makes it appear in `/api/schema`,
-`/api/stats` and the dashboard table header with no code change
-(see the test output in the pull-request/terminal history).
+- SQLite: adding a column with `ALTER TABLE` makes it appear in
+  `/api/schema`, `/api/stats` and the dashboard with no code change.
+- Excel: a 3-sheet `.xlsx` fixture (title row, real Excel dates,
+  duplicate headers) uploads correctly — sheets become tables
+  (`Transactions 2026`, `Budgets`, …), first row = headers,
+  `Amount (RM)` auto-detected as the numeric series column.
+- Google Sheets: URL/gid parsing and the workbook-fetch → parse →
+  sync path verified offline with a mocked export response; a
+  private/unreachable sheet returns a clear error and keeps the
+  previous source. (Live fetching needs normal internet access to
+  `docs.google.com` and a link-shared sheet.)

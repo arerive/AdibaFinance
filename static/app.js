@@ -1,12 +1,17 @@
 "use strict";
-/* The frontend hardcodes NOTHING about the database.
+/* The frontend hardcodes NOTHING about the data source.
    Every header, KPI card and chart below is generated from
-   GET /api/schema + /api/stats responses. */
+   GET /api/schema + /api/stats responses — whether the source
+   is a SQLite DB, an Excel/CSV file or a Google Sheet. */
 
 const $ = (s) => document.querySelector(s);
 let currentTable = null;
 let schemaCache = [];
 let searchTimer = null;
+let currentSource = null;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const fmtMoney = (v) =>
   v == null ? "—" : "RM " + Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,23 +25,48 @@ async function getJSON(url) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
 }
+async function postJSON(url, body = {}) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+const SOURCE_ICONS = { sqlite: "🗄️", file: "📗", google: "📊" };
+
+function renderSource(src) {
+  if (!src) return;
+  currentSource = src;
+  $("#sourceBadge").textContent = `${SOURCE_ICONS[src.type] || "📁"} ${src.label}`;
+  const synced = src.last_synced ? ` · last synced ${new Date(src.last_synced).toLocaleString("en-MY")}` : "";
+  $("#sourceDetail").textContent =
+    (src.type === "google" ? `Google Sheet: ${src.detail}` : `File: ${src.detail}`) + synced;
+  if (src.type === "google" && !$("#googleUrl").value) $("#googleUrl").value = src.detail || "";
+}
+function showSourceError(msg) {
+  const el = $("#sourceError");
+  el.textContent = "⚠️ " + msg;
+  el.hidden = false;
+}
+function clearSourceError() { $("#sourceError").hidden = true; }
 
 /* ---------------- load everything from the DB schema ---------------- */
 async function loadAll() {
   const schema = await getJSON("/api/schema");
   schemaCache = schema.tables;
+  clearSourceError();
+  renderSource(schema.source);
   const totalCols = schema.tables.reduce((n, t) => n + t.columns.length, 0);
-  $("#dbInfo").textContent = `${schema.database} · ${schema.tables.length} tables · ${totalCols} headers auto-detected`;
+  const srcLabel = schema.source ? `${schema.source.label}: ${schema.source.detail}` : schema.database;
+  $("#dbInfo").textContent = `${srcLabel} · ${schema.tables.length} tables/sheets · ${totalCols} headers auto-detected`;
 
   if (!schema.tables.length) {
-    $("#tableTabs").innerHTML = '<p class="empty">No tables found in this database yet.</p>';
+    $("#tableTabs").innerHTML = '<p class="empty">No tables/sheets found in this source yet — connect a Google Sheet or upload an Excel file above.</p>';
     return;
   }
   if (!schema.tables.some((t) => t.name === currentTable)) currentTable = schema.tables[0].name;
 
-  // Table selector — built from discovered tables
+  // Table/sheet selector — built from discovered tables
   $("#tableTabs").innerHTML = schema.tables
-    .map((t) => `<button class="tab ${t.name === currentTable ? "active" : ""}" data-table="${t.name}">${t.name}<small>${t.row_count} rows · ${t.columns.length} headers</small></button>`)
+    .map((t) => `<button class="tab ${t.name === currentTable ? "active" : ""}" data-table="${esc(t.name)}">${esc(t.name)}<small>${t.row_count} rows · ${t.columns.length} headers</small></button>`)
     .join("");
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { currentTable = b.dataset.table; loadAll(); }));
 
@@ -57,18 +87,18 @@ function renderKpis(stats) {
   let numeric = stats.columns.filter((c) => c.kind === "numeric" && c.count > 0 && !c.pk && !/(^id$|_id$)/i.test(c.name));
   if (!numeric.length) numeric = stats.columns.filter((c) => c.kind === "numeric" && c.count > 0);
   const cards = numeric.flatMap((c) => [
-    `<div class="kpi"><div class="label">Σ Total · ${c.name}</div><div class="value">${fmtFor(c, c.sum)}</div><div class="sub">min ${fmtFor(c, c.min)} · max ${fmtFor(c, c.max)}</div></div>`,
-    `<div class="kpi"><div class="label">Ø Average · ${c.name}</div><div class="value">${fmtFor(c, c.avg)}</div><div class="sub">${c.count} values · ${c.distinct_count} distinct</div></div>`,
+    `<div class="kpi"><div class="label">Σ Total · ${esc(c.name)}</div><div class="value">${esc(fmtFor(c, c.sum))}</div><div class="sub">min ${esc(fmtFor(c, c.min))} · max ${esc(fmtFor(c, c.max))}</div></div>`,
+    `<div class="kpi"><div class="label">Ø Average · ${esc(c.name)}</div><div class="value">${esc(fmtFor(c, c.avg))}</div><div class="sub">${c.count} values · ${c.distinct_count} distinct</div></div>`,
   ]);
   $("#kpiRow").innerHTML = cards.join("") ||
-    `<div class="kpi"><div class="label">Rows</div><div class="value">${stats.row_count}</div><div class="sub">${currentTable}</div></div>`;
+    `<div class="kpi"><div class="label">Rows</div><div class="value">${stats.row_count}</div><div class="sub">${esc(currentTable)}</div></div>`;
 }
 
 /* ---------------- Schema panel: the headers themselves ---------------- */
 function renderSchema(stats) {
   $("#schemaTable tbody").innerHTML = stats.columns.map((c, i) => `<tr>
-    <td>${i + 1}</td><td><strong>${c.name}</strong></td><td>${c.type || "—"}</td>
-    <td><span class="pill ${c.kind === "text" ? "gray" : ""}">${c.kind}</span></td>
+    <td>${i + 1}</td><td><strong>${esc(c.name)}</strong></td><td>${esc(c.type || "—")}</td>
+    <td><span class="pill ${c.kind === "text" ? "gray" : ""}">${esc(c.kind)}</span></td>
     <td>${c.pk ? "🔑" : ""}</td><td>${c.notnull ? "yes" : ""}</td>
     <td>${c.distinct_count}</td><td>${c.null_count}</td></tr>`).join("");
 }
@@ -76,13 +106,13 @@ function renderSchema(stats) {
 /* ---------------- Data table: <thead> from DB headers ---------------- */
 function renderDataTable(stats, data) {
   const colByName = Object.fromEntries(stats.columns.map((c) => [c.name, c]));
-  // Header row is generated purely from data.headers (sent by the server from the DB)
+  // Header row is generated purely from data.headers (sent by the server from the source)
   $("#dataTable thead").innerHTML = "<tr>" + data.headers
-    .map((h) => `<th class="${colByName[h]?.kind === "numeric" ? "num" : ""}">${h}</th>`).join("") + "</tr>";
+    .map((h) => `<th class="${colByName[h]?.kind === "numeric" ? "num" : ""}">${esc(h)}</th>`).join("") + "</tr>";
   $("#dataTable tbody").innerHTML = data.rows.length ? data.rows.map((row) => "<tr>" +
     row.map((v, i) => {
       const c = colByName[data.headers[i]];
-      return `<td class="${c?.kind === "numeric" ? "num" : ""}">${c ? fmtFor(c, v) : (v ?? "")}</td>`;
+      return `<td class="${c?.kind === "numeric" ? "num" : ""}">${esc(c ? fmtFor(c, v) : (v ?? ""))}</td>`;
     }).join("") + "</tr>").join("")
     : `<tr><td colspan="${data.headers.length}" class="empty">No rows${$("#search").value ? " match your search" : ""}</td></tr>`;
   $("#dataTitle").textContent = `Data · ${currentTable}`;
@@ -169,13 +199,61 @@ function drawLine(cv, labels, values) {
 }
 
 /* ---------------- events / polling ---------------- */
-$("#refreshBtn").addEventListener("click", () => loadAll().catch(showError));
-$("#search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadAll().catch(showError), 250); });
+$("#refreshBtn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, old = btn.textContent;
+  btn.disabled = true; btn.textContent = "↻ Re-syncing…";
+  try { await postJSON("/api/refresh"); await loadAll(); clearSourceError(); }
+  catch (err) { showSourceError(err.message); }
+  finally { btn.disabled = false; btn.textContent = old; }
+});
+$("#search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadAll().catch(showError), 250); });
 window.addEventListener("resize", () => loadAll().catch(() => {}));
+// Auto-refresh re-reads schema (Excel file changes are picked up on the
+// server; for Google Sheets use Re-sync so we don't fetch on every tick)
 setInterval(() => { if ($("#autoRefresh").checked) loadAll().catch(() => {}); }, 10000);
+
+$("#googleConnectBtn").addEventListener("click", async (e) => {
+  const url = $("#googleUrl").value.trim();
+  if (!url) return showSourceError("Paste your Google Sheet link first.");
+  const btn = e.currentTarget, old = btn.textContent;
+  btn.disabled = true; btn.textContent = "Connecting…";
+  try {
+    await postJSON("/api/source/google", { url });
+    currentTable = null;
+    await loadAll();
+  } catch (err) { showSourceError(err.message); }
+  finally { btn.disabled = false; btn.textContent = old; }
+});
+$("#googleUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#googleConnectBtn").click(); });
+
+$("#fileInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $("#uploadStatus").textContent = `Uploading ${file.name}…`;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    await postJSON("/api/upload", { filename: file.name, content_base64: btoa(binary) });
+    currentTable = null;
+    await loadAll();
+    $("#uploadStatus").textContent = `✓ ${file.name} loaded — headers auto-detected`;
+  } catch (err) {
+    $("#uploadStatus").textContent = "";
+    showSourceError(err.message);
+  }
+  e.target.value = "";
+});
+
+$("#resetSampleBtn").addEventListener("click", async () => {
+  try { await postJSON("/api/source/sample"); currentTable = null; $("#googleUrl").value = ""; await loadAll(); }
+  catch (err) { showSourceError(err.message); }
+});
 
 function showError(err) {
   $("#dbInfo").textContent = "Error: " + err.message;
-  $("#tableTabs").innerHTML = `<p class="empty">⚠️ ${err.message}<br>Is the server running? (<code>python3 app.py</code>)</p>`;
+  $("#sourceBadge").textContent = "⚠️ Not connected";
+  $("#sourceDetail").textContent = err.message;
+  $("#tableTabs").innerHTML = `<p class="empty">⚠️ ${esc(err.message)}<br>Is the server running? (<code>python3 app.py</code>)</p>`;
 }
 loadAll().catch(showError);
