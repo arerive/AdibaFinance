@@ -2219,19 +2219,12 @@
       if (multi) {
         tabs = linkedSheets.map(s => ({ id: s, label: s, active: s === linkedSheetName }));
       } else {
-        // Years captured from the data itself (plus manually added ones)
+        // Years captured from the data itself (plus manually added ones).
+        // The bar always shows (even with 0-1 years) so "+ Add Year"
+        // stays reachable no matter what the data looks like.
         const years = [...new Set([...collectRecordYears(procurementData.filter(r => !r.isSummary)), ...manualYears])].sort().reverse();
-        if (years.length > 1 || manualYears.length) {
-          tabs = [{ id: 'ALL', label: 'All Years', active: yearTabFilter === 'ALL' }]
-            .concat(years.map(y => ({ id: y, label: y, active: yearTabFilter === y })));
-        }
-      }
-      const showWrap = multi || tabs.length > 1 || manualYears.length > 0 || linkedKind === 'xlsx';
-      if (!showWrap) {
-        wrap.innerHTML = '';
-        wrap.classList.add('hidden');
-        wrap.classList.remove('flex');
-        return;
+        tabs = [{ id: 'ALL', label: 'All Years', active: yearTabFilter === 'ALL' }]
+          .concat(years.map(y => ({ id: y, label: y, active: yearTabFilter === y })));
       }
       wrap.classList.remove('hidden');
       wrap.classList.add('flex');
