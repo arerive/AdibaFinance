@@ -494,7 +494,7 @@
             <col style="width:8%" />
           </colgroup>
 
-          <thead class="bg-gray-50">
+          <thead id="transactionsHead" class="bg-gray-50">
 
             <tr>
 
@@ -2193,6 +2193,60 @@
 
 
 
+    /* === DYNAMIC TABLE HEADER START === */
+    // Columns are read from the loaded data, like the first build: the
+    // canonical dashboard fields always show (same labels/order as the
+    // original header), and any extra columns found in the Google Sheet
+    // or imported CSV (e.g. ACCOUNT CODE) are appended automatically
+    // with their own header names — nothing is hardcoded beyond the
+    // canonical fields the dashboard itself uses.
+    const TABLE_CANONICAL_COLUMNS = [
+      { key: 'id', label: 'ID' },
+      { key: '__actions', label: 'Actions' },
+      { key: 'date', label: 'Date' },
+      { key: 'supplier', label: 'Supplier Name' },
+      { key: 'item', label: 'Description Item' },
+      { key: 'department', label: 'Department' },
+      { key: 'amount', label: 'Amount (RM)' },
+      { key: 'po', label: 'PO Number' },
+      { key: 'voucher', label: 'Voucher No.' },
+      { key: 'deliveryDate', label: 'Delivery Date' }
+    ];
+
+    function buildTableColumns(records) {
+      const known = new Set(TABLE_CANONICAL_COLUMNS.map(c => c.key));
+      const extra = [];
+      const seen = new Set();
+      (records || []).forEach(r => {
+        if (!r) return;
+        Object.keys(r).forEach(k => {
+          if (known.has(k) || k === 'isSummary' || seen.has(k)) return;
+          seen.add(k);
+          extra.push({ key: k, label: k, extra: true });
+        });
+      });
+      return TABLE_CANONICAL_COLUMNS.concat(extra);
+    }
+
+    function tableHeaderRowHtml(columns) {
+      const cells = columns.map(c => {
+        if (c.key === '__actions')
+          return `<th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">${escapeHtml(c.label)}</th>`;
+        const align = c.key === 'amount' ? 'text-right' : 'text-left';
+        return `<th data-sort="${escapeHtml(c.key)}" class="sort-header px-2.5 py-3 ${align} text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">${escapeHtml(c.label)} <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>`;
+      }).join('');
+      return '<tr>' + cells + '</tr>';
+    }
+
+    function extraTableCellsHtml(row, columns) {
+      return columns.filter(c => c.extra).map(c => {
+        const v = row[c.key];
+        return `<td data-label="${escapeHtml(c.label)}" class="px-2.5 py-2.5 text-gray-700 break-words">${v == null ? '' : escapeHtml(String(v))}</td>`;
+      }).join('');
+    }
+    /* === DYNAMIC TABLE HEADER END === */
+
+
     // Update Transactions Table
 
     const VISIBLE_ROWS = 25; // full list lives on transactions.html
@@ -2202,6 +2256,9 @@
       const tbody = document.getElementById('transactionsBody');
 
       const visible = rows.slice(0, VISIBLE_ROWS);
+      const columns = buildTableColumns(procurementData);
+      document.getElementById('transactionsHead').innerHTML = tableHeaderRowHtml(columns);
+
 
       document.getElementById('tableCountBadge').textContent = rows.length > VISIBLE_ROWS
         ? `Showing ${VISIBLE_ROWS} of ${rows.length} records`
@@ -2213,7 +2270,7 @@
 
       if (rows.length === 0) {
 
-        tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${columns.length}" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
 
         return;
 
@@ -2265,6 +2322,7 @@
 
             <td data-label="Delivery Date" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(row.deliveryDate))}</td>
 
+            ${extraTableCellsHtml(row, columns)}
           </tr>
 
         `;
@@ -2444,28 +2502,17 @@
 
     // Table Sorting
 
-    document.querySelectorAll('.sort-header').forEach(th => {
-
-      th.addEventListener('click', () => {
-
-        const key = th.dataset.sort;
-
-        if (sortState.key === key) {
-
-          sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
-
-        } else {
-
-          sortState.key = key;
-
-          sortState.dir = 'asc';
-
-        }
-
-        renderDashboard();
-
-      });
-
+    document.getElementById('transactionsHead').addEventListener('click', (e) => {
+      const th = e.target.closest('th.sort-header');
+      if (!th) return;
+      const key = th.dataset.sort;
+      if (sortState.key === key) {
+        sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortState.key = key;
+        sortState.dir = 'asc';
+      }
+      renderDashboard();
     });
 
 
