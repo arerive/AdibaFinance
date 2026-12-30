@@ -1247,7 +1247,7 @@
           if (meta && meta.linked) {
             linkedKind = meta.kind || '';
             linkedSheets = Array.isArray(meta.sheets) ? meta.sheets : [];
-            linkedSheetName = chooseLinkedSheet(linkedSheets, localStorage.getItem('pv_linked_sheet'), new Date().getFullYear());
+            linkedSheetName = chooseLinkedSheet(linkedSheets, localStorage.getItem('pv_linked_sheet'), new Date().getFullYear(), meta.defaultSheet);
             const res = await fetch('/api/procurement' + (linkedSheetName ? '?sheet=' + encodeURIComponent(linkedSheetName) : ''), { cache: 'no-store' });
             if (res.ok) {
               const actualSheet = res.headers.get('X-Linked-Sheet');
@@ -2202,9 +2202,10 @@
     }
     // Linked workbook tab to open: saved choice, else the tab naming
     // the current year, else the first tab.
-    function chooseLinkedSheet(sheets, saved, currentYear) {
+    function chooseLinkedSheet(sheets, saved, currentYear, defaultSheet) {
       if (!sheets || !sheets.length) return '';
       if (saved && sheets.includes(saved)) return saved;
+      if (defaultSheet && sheets.includes(defaultSheet)) return defaultSheet;
       const byYear = sheets.find(s => String(s).includes(String(currentYear)));
       return byYear || sheets[0];
     }
