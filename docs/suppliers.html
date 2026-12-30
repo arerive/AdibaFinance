@@ -39,7 +39,7 @@
 </head>
 <body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
 
-  <!-- Cosmetic passcode gate (real security lives in Google account + Sheet sharing) -->
+  <!-- Cosmetic passcode gate (the site runs on your own PC via the localhost server) -->
   <div id="gateOverlay" class="hidden fixed inset-0 z-[100] bg-slateNavy/95 items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
       <h2 class="text-base font-bold text-slateNavy">Restricted access</h2>
@@ -143,72 +143,6 @@
     // ---- Shared data-source logic (same connection as the dashboard, stored
     // in this origin's localStorage by index.html) ----
 
-    const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
-    const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
-    const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
-    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
-
-    let googleToken = null;
-    let googleTokenExpiry = 0;
-    let googleTokenClient = null;
-    let lastSheetTab = null;
-
-    const googleClientId = () => localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
-    const googleSheetId = () => localStorage.getItem(LS_GOOGLE_SHEET_ID) || '';
-    const isGoogleConnected = () => !!(googleSheetId() && googleClientId());
-
-    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-    function loadScriptOnce(src) {
-      return new Promise((resolve, reject) => {
-        const existing = document.querySelector('script[data-src="' + src + '"]');
-        if (existing) { resolve(); return; }
-        const s = document.createElement('script');
-        s.src = src;
-        s.async = true;
-        s.setAttribute('data-src', src);
-        s.onload = () => resolve();
-        s.onerror = () => reject(new Error('Failed to load ' + src));
-        document.head.appendChild(s);
-      });
-    }
-
-    function requestGoogleToken(prompt) {
-      return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
-        if (!googleTokenClient) {
-          googleTokenClient = google.accounts.oauth2.initTokenClient({
-            client_id: googleClientId(),
-            scope: GOOGLE_SCOPES,
-            callback: (resp) => {
-              if (resp && resp.error) { reject(new Error(resp.error)); return; }
-              googleToken = resp.access_token;
-              googleTokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
-              resolve(googleToken);
-            },
-            error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
-          });
-        }
-        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
-      }));
-    }
-
-    async function getGoogleToken(forcePrompt) {
-      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
-      return requestGoogleToken(forcePrompt);
-    }
-
-    async function sheetsApi(method, pathSuffix, body) {
-      const token = await getGoogleToken();
-      const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + pathSuffix, {
-        method: method,
-        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      });
-      if (res.status === 401) { googleToken = null; throw new Error('Google token expired'); }
-      if (!res.ok) throw new Error('Sheets API ' + res.status + ': ' + (await res.text()).slice(0, 200));
-      return res.json();
-    }
-
     const HEADER_ALIASES = {
       id: 'id', no: 'id', recordid: 'id',
       date: 'date', entrydate: 'date',
@@ -291,8 +225,6 @@
       const n = records.filter(r => !r.isSummary).length;
       const total = records.filter(r => !r.isSummary).reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const styles = {
-        sheet: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
-                 text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + (lastSheetTab ? ' · tab “' + lastSheetTab + '”' : '') + ' · ' + n + ' records · ' + formatRM(total) + ' total' },
         local: { cls: 'border-gray-200 bg-gray-50 text-gray-700',
                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' },
         csv: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
@@ -300,9 +232,7 @@
         linked: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
                  text: 'Loaded from linked file “' + (linkedFileName || 'database.xlsx') + '” (dashboard edits save back to it) · ' + n + ' records · ' + formatRM(total) + ' total' },
         empty: { cls: 'border-amber-200 bg-amber-50 text-amber-900',
-                 text: 'No data loaded — open the dashboard and connect your Google Sheet first, then revisit this page.' },
-        error: { cls: 'border-red-200 bg-red-50 text-red-700',
-                 text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + ' — retry, or reconnect from the dashboard.' }
+                 text: 'No data loaded — open the dashboard and load your database there first, then revisit this page.' },
       };
       const s = styles[kind] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
@@ -320,21 +250,6 @@
     }
 
     async function loadData() {
-      if (isGoogleConnected()) {
-        try {
-          const meta = await sheetsApi('GET', googleSheetId() + '?fields=sheets.properties.title');
-          const title = meta.sheets[0].properties.title;
-          lastSheetTab = title;
-          const data = await sheetsApi('GET', googleSheetId() + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
-          records = normalizeRecords(sheetRowsToRecords(data.values || []));
-          setBanner('sheet');
-          return;
-        } catch (e) {
-          console.warn('Google Sheet load failed:', e);
-          setBanner('error', (e && e.message) || 'unknown error');
-          return;
-        }
-      }
       try {
         const metaRes = await fetch('/api/meta', { cache: 'no-store' });
         if (metaRes.ok) {

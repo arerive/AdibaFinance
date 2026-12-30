@@ -43,7 +43,7 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 
 **Localhost only (GitHub Pages is OFF):** the old **Finance
 Database System** site in `docs/` (dashboard, transactions and
-suppliers pages, Google Drive connect) runs on your own PC:
+suppliers pages) runs on your own PC:
 
 **1-click (recommended):** double-click **`docs/AdibaFinance.vbs`**
 (Windows) or run **`./docs/AdibaFinance.sh`** (Mac/Linux). The server

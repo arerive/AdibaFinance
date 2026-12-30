@@ -83,7 +83,7 @@
 
 <body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
 
-  <!-- Cosmetic passcode gate (real security lives in Google account + Sheet sharing) -->
+  <!-- Cosmetic passcode gate (the site runs on your own PC via the localhost server) -->
   <div id="gateOverlay" class="hidden fixed inset-0 z-[100] bg-slateNavy/95 items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
       <h2 class="text-base font-bold text-slateNavy">Restricted access</h2>
@@ -152,7 +152,7 @@
 
       <div class="flex flex-wrap items-center gap-2 sm:gap-3">
 
-        <button id="refreshDataBtn" title="Re-read data from the connected source (Google Sheet or local data file)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+        <button id="refreshDataBtn" title="Re-read data from the connected source (linked file or local data file)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
 
@@ -164,17 +164,6 @@
 
         </button>
 
-        <button id="googleDriveBtn" title="Connect to Google Drive and choose the data Sheet" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
-
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
-
-          </svg>
-
-          <span id="googleDriveBtnLabel">Connect Google Drive</span>
-
-        </button>
 
         <button id="importCsvBtn" title="Import a CSV or Excel file — parsed in your browser only, nothing is uploaded" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
@@ -550,173 +539,6 @@
 
   <!-- Add New Entry Modal -->
 
-  <!-- Google Drive Connection Modal -->
-  <div id="googleDriveModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-
-    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
-
-      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
-
-        <h3 class="text-base font-bold">Google Drive Connection</h3>
-
-        <button id="closeGoogleModalBtn" class="text-gray-300 hover:text-white cursor-pointer text-xl leading-none">&times;</button>
-
-      </div>
-
-      <div class="p-5 space-y-4 text-sm">
-
-        <div id="gdConnectedBox" class="hidden rounded-lg border border-teal-200 bg-teal-50 p-3">
-
-          <p class="font-semibold text-gray-800">Connected: <span id="gdSheetName">—</span></p>
-
-          <p class="text-xs text-gray-500 break-all mt-0.5">Sheet ID: <span id="gdSheetId">—</span></p>
-
-        </div>
-
-        <div id="gdClientIdSection">
-
-          <label for="gdClientIdInput" class="block text-xs font-semibold text-gray-600 mb-1">Google OAuth Client ID (one-time setup)</label>
-
-          <input id="gdClientIdInput" type="text" placeholder="xxxxxxxx.apps.googleusercontent.com" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-          <p class="text-xs text-gray-500 mt-1.5 leading-relaxed">Create it free at <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" class="text-teal-600 font-medium underline">Google Cloud Console → Credentials</a> → Create Credentials → OAuth client ID → <em>Web application</em>. Enable the <em>Google Sheets API</em> and <em>Google Picker API</em> for the project, add <code class="bg-gray-100 px-1 rounded">https://arerive.github.io</code> (plus <code class="bg-gray-100 px-1 rounded">http://localhost:8000</code> for local use) under Authorized JavaScript origins. Full walkthrough: <code class="bg-gray-100 px-1 rounded">docs/GOOGLE_DRIVE_SETUP.md</code>.</p>
-
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-
-          <button id="gdConnectBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white shadow transition cursor-pointer">Sign in with Google &amp; choose sheet</button>
-
-          <button id="gdPushBtn" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer" title="Writes everything currently in the table into the selected Sheet">Push current data to sheet</button>
-
-          <button id="gdDisconnectBtn" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition cursor-pointer">Disconnect</button>
-
-        </div>
-
-        <p class="text-xs text-gray-500 leading-relaxed">During sign-in Google may show an <em>“unverified app”</em> warning — click <em>Advanced → Go to (unsafe)</em>; that's expected because the OAuth client is your own personal one. Your password is never shared with the site.</p>
-
-      </div>
-
-      <div class="px-5 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
-
-        <button id="gdCancelBtn" class="px-4 py-2 rounded-lg text-sm font-medium bg-gray-200 hover:bg-gray-300 text-gray-700 transition cursor-pointer">Close</button>
-
-      </div>
-
-    </div>
-
-  </div>
-
-  <div id="addEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-
-    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
-
-      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
-
-        <h3 class="text-base font-bold">Add New Procurement Entry</h3>
-
-        <button id="closeAddModalBtn" class="text-gray-300 hover:text-white cursor-pointer">
-
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-
-          </svg>
-
-        </button>
-
-      </div>
-
-      <form id="addEntryForm" class="p-5 space-y-4">
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-          <div>
-
-            <label for="newDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Date * (dd/mm/yyyy)</label>
-
-            <div class="flex gap-2">
-              <select id="newDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
-              <select id="newDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
-              <select id="newDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
-            </div>
-
-          </div>
-
-          <div>
-
-            <label for="newAmount" class="block text-xs font-semibold text-gray-600 mb-1">Amount (RM) *</label>
-
-            <input id="newAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-          </div>
-
-        </div>
-
-        <div>
-
-          <label for="newSupplier" class="block text-xs font-semibold text-gray-600 mb-1">Supplier Name *</label>
-
-          <input id="newSupplier" type="text" required placeholder="e.g. TechNova Sdn Bhd" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-        </div>
-
-        <div>
-
-          <label for="newItem" class="block text-xs font-semibold text-gray-600 mb-1">Description Item *</label>
-
-          <input id="newItem" type="text" required placeholder="e.g. Network Switch 48-Port" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-          <div>
-
-            <label for="newPo" class="block text-xs font-semibold text-gray-600 mb-1">PO Number *</label>
-
-            <input id="newPo" type="text" required placeholder="PO-2026-1024" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-          </div>
-
-          <div>
-
-            <label for="newVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number (optional)</label>
-
-            <input id="newVoucher" type="text" placeholder="Optional" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
-
-          </div>
-
-        </div>
-
-        <div>
-
-          <label for="newDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy) — optional</label>
-
-          <div class="flex gap-2">
-            <select id="newDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery day"></select>
-            <select id="newDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery month"></select>
-            <select id="newDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery year"></select>
-          </div>
-
-        </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
-
-          <button type="button" id="cancelAddModalBtn" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
-
-          <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brandTeal hover:bg-teal-700 cursor-pointer">Save Entry</button>
-
-        </div>
-
-      </form>
-
-    </div>
-
-  </div>
-
-
-
   <!-- Edit Transaction Modal -->
 
   <div id="editEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
@@ -847,7 +669,7 @@
 
       <div class="p-5 text-sm text-gray-700">
 
-        <p>Delete this record permanently from the Google Sheet?</p>
+        <p>Delete this record permanently?</p>
 
         <p id="deleteConfirmText" class="mt-3 font-semibold text-slateNavy"></p>
 
@@ -880,7 +702,7 @@
   <script>
 
     // =========================================================================
-    // DATA SOURCE — Google Sheets (stored in Google Drive)
+    // DATA SOURCE — optional Apps Script web app
     // -------------------------------------------------------------------------
     // To store the data in a Google Sheet, deploy apps-script/Code.gs as a
     // Web App (step-by-step instructions are inside that file), then paste
@@ -931,7 +753,7 @@
           deliveryDate: String(r.deliveryDate || '')
         };
         // Preserve any extra columns (e.g. DEPARTMENT, ACCOUNT CODE, DELIVERY
-        // DATE read from a connected Google Sheet) so saves don't lose them.
+        // DATE read from a linked file) so saves don't lose them.
         Object.keys(r).forEach(k => {
           if (!(k in rec)) rec[k] = r[k];
         });
@@ -1276,7 +1098,7 @@
     }
     // Import a CSV chosen by the user: parsed locally in this tab (no
     // network call), mapped with the same sheetRowsToRecords() used for
-    // Google Sheets, rendered through the existing escapeHtml() paths,
+    // linked sheets, rendered through the existing escapeHtml() paths,
     // and cached in this browser only. Throws Error with a user-facing
     // message on any problem; previous data is left untouched.
     async function importCsvFile(file) {
@@ -1323,10 +1145,7 @@
       const n = all.length;
       const total = all.reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
-      const tab = lastSheetTab ? (' · tab “' + lastSheetTab + '”') : '';
       const styles = {
-        sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
-                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
                   text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         csv:    { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '🔒',
@@ -1334,9 +1153,7 @@
         linked: { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '📗',
                   text: 'Loaded from linked file “' + (linkedFileName || detail || 'database.xlsx') + '”' + (linkedSheetName ? ' · tab “' + linkedSheetName + '”' : '') + ' — edits in the dashboard save back to this file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
-                  text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right) or import a CSV file with “Import CSV”.' },
-        error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
-                  text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + '. Showing previously loaded data — click Refresh to retry.' }
+                  text: 'No data loaded — use “Import CSV/Excel”, or link a database file (docs/data/database.xlsx) via the localhost server.' },
       };
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
@@ -1345,31 +1162,11 @@
       banner.classList.remove('hidden');
     }
 
-    // Load the dataset. Priority: Google Sheet (if connected) -> Apps Script
-    // web app (if configured) -> local API (server.py). No source -> empty state
+    // Load the dataset. Priority: linked file (localhost server) ->
+    // browser-imported CSV cache -> Apps Script web app (if configured)
+    // -> local API (server.py). No source -> empty state
     // (the dashboard ships with NO sample data).
     async function loadData() {
-      if (isGoogleConnected()) {
-        try {
-          const { title, records } = await readGoogleSheet();
-          lastSheetTab = title || null;
-          procurementData = normalizeRecords(records);
-          importedCsvActive = false;
-          linkedFileName = '';
-          linkedSheets = [];
-          linkedSheetName = '';
-          linkedKind = '';
-          lastSyncedAt = new Date();
-          setDataSourceState('sheet');
-          return;
-        } catch (e) {
-          // Never silently swap a connected user's Sheet for sample data.
-          console.warn('Google Sheet load failed:', e);
-          setDataSourceState('error', (e && e.message) || 'unknown error');
-          if (procurementData.length === 0) showToast('Google Sheet load failed — click Refresh to retry');
-          return;
-        }
-      }
       // Linked Excel/CSV file on the localhost server (docs/data/database.*):
       // that file is the source of truth and dashboard edits save back to it.
       try {
@@ -1393,7 +1190,7 @@
           }
         }
       } catch (e) { /* no local server (static hosting) — continue below */ }
-      // Browser-imported CSV cache (only when no Google Sheet is connected):
+      // Browser-imported CSV cache (only when no linked file is active):
       // reloads the CSV the user imported in this browser, offline.
       const cachedCsv = loadImportedCsvCache();
       if (cachedCsv) {
@@ -1441,103 +1238,6 @@
       }
     }
 
-    // ---- Google Drive: OAuth sign-in + Drive Picker + Sheets REST API ----
-
-    const GOOGLE_CLIENT_ID = ''; // optional: hardcode your OAuth Client ID here
-    const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
-    const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
-    const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
-    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
-    const SHEET_HEADERS = ['id', 'date', 'supplier', 'item', 'amount', 'po', 'voucher'];
-
-    let googleToken = null;
-    let googleTokenExpiry = 0;
-    let googleTokenClient = null;
-
-    function googleClientId() {
-      return GOOGLE_CLIENT_ID || localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
-    }
-
-    function googleSheetId() {
-      return localStorage.getItem(LS_GOOGLE_SHEET_ID) || '';
-    }
-
-    function isGoogleConnected() {
-      return !!(googleSheetId() && googleClientId());
-    }
-
-    function loadScriptOnce(src) {
-      return new Promise((resolve, reject) => {
-        const existing = document.querySelector('script[data-src="' + src + '"]');
-        if (existing) { resolve(); return; }
-        const s = document.createElement('script');
-        s.src = src;
-        s.async = true;
-        s.setAttribute('data-src', src);
-        s.onload = () => resolve();
-        s.onerror = () => reject(new Error('Failed to load ' + src));
-        document.head.appendChild(s);
-      });
-    }
-
-    // Sign in (or silently refresh) and get an OAuth access token.
-    function requestGoogleToken(prompt) {
-      return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
-        if (!googleTokenClient) {
-          googleTokenClient = google.accounts.oauth2.initTokenClient({
-            client_id: googleClientId(),
-            scope: GOOGLE_SCOPES,
-            callback: (resp) => {
-              if (resp && resp.error) { reject(new Error(resp.error)); return; }
-              googleToken = resp.access_token;
-              googleTokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
-              resolve(googleToken);
-            },
-            error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
-          });
-        }
-        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
-      }));
-    }
-
-    async function getGoogleToken(forcePrompt) {
-      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
-      return requestGoogleToken(forcePrompt);
-    }
-
-    // Thin wrapper over the Sheets v4 REST API with the user's OAuth token.
-    async function sheetsApi(method, pathSuffix, body) {
-      const token = await getGoogleToken();
-      const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + pathSuffix, {
-        method: method,
-        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      });
-      if (res.status === 401) { googleToken = null; throw new Error('Google token expired — please retry'); }
-      if (!res.ok) throw new Error('Sheets API ' + res.status + ': ' + (await res.text()).slice(0, 300));
-      return res.json();
-    }
-
-    // Canonical alias map: any of these header names (case, spaces and
-    // punctuation ignored) map to the dashboard's canonical fields, so sheets
-    // using TOTAL / PO NUMBER / VOUCHER NUMBER etc. work out of the box.
-    const HEADER_ALIASES = {
-      id: 'id', no: 'id', recordid: 'id', recordno: 'id', entryno: 'id',
-      date: 'date', entrydate: 'date', transactiondate: 'date', txndate: 'date', postingdate: 'date', invoicedate: 'date',
-      supplier: 'supplier', suppliername: 'supplier', vendor: 'supplier', vendorname: 'supplier', payee: 'supplier',
-      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item', items: 'item', itemname: 'item', productname: 'item', product: 'item', particulars: 'item',
-      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount', totalamount: 'amount', amountdue: 'amount', netamount: 'amount', grandtotal: 'amount',
-      department: 'department', dept: 'department', departmentname: 'department', division: 'department',
-      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate', receivedate: 'deliveryDate', delivery: 'deliveryDate',
-      po: 'po', ponumber: 'po', pono: 'po', purchaseorder: 'po', purchaseorderno: 'po', purchaseordernumber: 'po', ordeno: 'po',
-      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher', voucherref: 'voucher', pvno: 'voucher'
-    };
-
-    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
-
-    // Convert a cell that may be a Google-serial date number or a locale date
-    // string (e.g. 28/12/2026) into ISO yyyy-MM-dd. Ambiguous day/month values
-    // are treated day-first (Malaysian convention).
     // ---- dd/mm/yyyy date pickers (Day / Month / Year selects) ----
     // Year dropdown is a rolling window: 5 years back + 5 years ahead of the
     // current year. Options are rebuilt every time a modal opens, so the
@@ -1667,106 +1367,13 @@
       return out;
     }
 
-    // Read every record from the selected Google Sheet (first tab). Dates are
-    // requested as formatted strings so they round-trip cleanly.
-    async function readGoogleSheet() {
-      const id = googleSheetId();
-      if (!id) throw new Error('No Google Sheet selected');
-      const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
-      const title = meta.sheets[0].properties.title;
-      const data = await sheetsApi('GET', id + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
-      return { title: title, records: sheetRowsToRecords(data.values || []) };
-    }
-
-    // Replace the content of the selected Google Sheet's first tab while
-    // keeping the sheet's own header row — its names, column order, formatting
-    // and any extra columns (DEPARTMENT, ACCOUNT CODE, DELIVERY DATE, ...) —
-    // so nothing is lost when the dashboard saves.
-    async function writeGoogleSheet(records) {
-      const id = googleSheetId();
-      if (!id) throw new Error('No Google Sheet selected');
-      const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
-      const title = meta.sheets[0].properties.title;
-      const range = encodeURIComponent(title);
-      // Discover the existing header row so the column layout is preserved.
-      let headers = SHEET_HEADERS.slice();
-      try {
-        const cur = await sheetsApi('GET', id + '/values/' + range + '!A1:ZZ1');
-        if (cur.values && cur.values[0]) {
-          const row = cur.values[0].map(h => (h == null ? '' : String(h)));
-          while (row.length && row[row.length - 1].trim() === '') row.pop();
-          if (row.length && row.some(h => h.trim() !== '')) headers = row;
-        }
-      } catch (e) { /* empty sheet — fall back to canonical headers */ }
-      const rows = [headers].concat(records.map(r => headers.map(h => {
-        const canon = HEADER_ALIASES[normHeader(h)];
-        if (canon === 'id') return r.id != null ? r.id : '';
-        if (canon === 'date') return r.date || '';
-        if (canon === 'supplier') return r.supplier || '';
-        if (canon === 'item') return r.item || '';
-        if (canon === 'amount') return Number(r.amount) || 0;
-        if (canon === 'department') return r.department || '';
-        if (canon === 'deliveryDate') return r.deliveryDate || '';
-        if (canon === 'po') return r.po || '';
-        if (canon === 'voucher') return r.voucher || '';
-        const v = r[h]; // preserved extra column (DEPARTMENT, ACCOUNT CODE, ...)
-        return v != null ? v : '';
-      })));
-      await sheetsApi('POST', id + '/values/' + range + '!A1:Z100000:clear', {});
-      await sheetsApi('PUT', id + '/values/' + range + '!A1?valueInputOption=USER_ENTERED', { values: rows });
-    }
-
-    // Open the Google Picker so the user can choose a spreadsheet from Drive.
-    async function openGooglePicker() {
-      const token = await getGoogleToken();
-      await loadScriptOnce('https://apis.google.com/js/api.js');
-      await new Promise((resolve) => gapi.load('picker', resolve));
-      return new Promise((resolve) => {
-        const picker = new google.picker.PickerBuilder()
-          .addView(google.picker.ViewId.SPREADSHEETS)
-          .setOAuthToken(token)
-          .setCallback((data) => {
-            if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-              resolve({ id: data.docs[0].id, name: data.docs[0].name });
-            } else if (data.action === google.picker.Action.CANCEL) {
-              resolve(null);
-            }
-          })
-          .setOrigin(window.location.origin)
-          .build();
-        picker.setVisible(true);
-      });
-    }
-
-    // Persist the dataset. When a Google Sheet is connected (or SHEETS_WEB_APP_URL
-    // is set), that Sheet is the source of truth; otherwise data is written to
-    // data/procurement.json via the local API (server.py). In-memory state
-    // always updates either way.
     async function persistData() {
       if (importedCsvActive) {
         // Imported-CSV data lives only in this browser — never write it
-        // to a connected Google Sheet unless the user explicitly uses
-        // "Push current data to sheet" in the Drive modal.
+        // back over the linked file / server data behind the user's back.
         showToast(saveImportedCsvCache()
           ? 'Saved in this browser (imported CSV)'
           : 'Kept for this session only (too large for browser storage)');
-        return;
-      }
-      if (isGoogleConnected()) {
-        try {
-          await writeGoogleSheet(procurementData);
-          showToast('Saved to Google Sheet');
-        } catch (e) {
-          console.warn('Google Sheet save failed; retrying with fresh sign-in:', e);
-          googleToken = null;
-          try {
-            await writeGoogleSheet(procurementData);
-            showToast('Saved to Google Sheet');
-          } catch (e2) {
-            console.warn('Google Sheet save failed:', e2);
-            showToast('Google Sheet save failed — see console');
-          }
-        }
         return;
       }
       if (linkedFileName) {
@@ -1795,12 +1402,12 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({ records: procurementData })
           });
-          if (res.ok) showToast('Saved to Google Sheet');
-          else showToast('Google Sheet save failed — see console');
+          if (res.ok) showToast('Saved to sheet');
+          else showToast('Sheet save failed — see console');
           return;
         } catch (e) {
-          console.warn('Persist to Google Sheet failed:', e);
-          showToast('Google Sheet save failed — see console');
+          console.warn('Persist to sheet failed:', e);
+          showToast('Sheet save failed — see console');
           return;
         }
       }
@@ -1815,100 +1422,6 @@
         console.warn('Persist skipped (no API present):', e);
       }
     }
-
-    function updateGoogleButton() {
-      const label = document.getElementById('googleDriveBtnLabel');
-      if (!label) return;
-      if (isGoogleConnected()) {
-        const name = localStorage.getItem(LS_GOOGLE_SHEET_NAME) || 'Google Sheet';
-        label.textContent = 'Drive: ' + (name.length > 18 ? name.slice(0, 17) + '…' : name);
-      } else {
-        label.textContent = 'Connect Google Drive';
-      }
-    }
-
-    function openGoogleModal() {
-      const modal = document.getElementById('googleDriveModal');
-      const connected = isGoogleConnected();
-      document.getElementById('gdClientIdInput').value = localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
-      document.getElementById('gdConnectedBox').classList.toggle('hidden', !connected);
-      document.getElementById('gdSheetName').textContent = localStorage.getItem(LS_GOOGLE_SHEET_NAME) || '—';
-      document.getElementById('gdSheetId').textContent = googleSheetId() || '—';
-      document.getElementById('gdConnectBtn').textContent = connected ? 'Change sheet…' : 'Sign in with Google & choose sheet';
-      document.getElementById('gdPushBtn').classList.toggle('hidden', !connected);
-      document.getElementById('gdDisconnectBtn').classList.toggle('hidden', !connected);
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function closeGoogleModal() {
-      const modal = document.getElementById('googleDriveModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    // Sign in with Google, open the Drive picker, load the chosen Sheet.
-    async function connectGoogleFlow() {
-      if (!GOOGLE_CLIENT_ID) {
-        const v = document.getElementById('gdClientIdInput').value.trim();
-        if (!v) {
-          showToast('Enter your Google OAuth Client ID first');
-          document.getElementById('gdClientIdInput').focus();
-          return;
-        }
-        localStorage.setItem(LS_GOOGLE_CLIENT_ID, v);
-      }
-      closeGoogleModal();
-      try {
-        await getGoogleToken('select_account'); // sign-in popup with Google's account chooser, so you can pick (or switch to) any account
-        const picked = await openGooglePicker();
-        if (!picked) return;
-        localStorage.setItem(LS_GOOGLE_SHEET_ID, picked.id);
-        localStorage.setItem(LS_GOOGLE_SHEET_NAME, picked.name || 'Google Sheet');
-        await loadData(); // reads the chosen sheet and sets the source banner
-        populateFilters();
-        renderDashboard();
-        updateGoogleButton();
-        if (procurementData.length === 0) showToast('Connected — sheet is empty. Use "Push current data to sheet" to initialize it');
-        else showToast('Connected: ' + (picked.name || 'Google Sheet'));
-      } catch (e) {
-        console.warn('Google Drive connect failed:', e);
-        showToast('Google connection failed — see console');
-      }
-    }
-
-    async function pushToGoogleSheet() {
-      try {
-        closeGoogleModal();
-        await writeGoogleSheet(procurementData);
-        showToast('Pushed ' + procurementData.length + ' records to Google Sheet');
-      } catch (e) {
-        console.warn('Google Sheet push failed:', e);
-        showToast('Push failed — see console');
-      }
-    }
-
-    async function disconnectGoogle() {
-      const t = googleToken;
-      try {
-        if (t && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(t, () => {});
-      } catch (e) { /* ignore */ }
-      googleToken = null;
-      localStorage.removeItem(LS_GOOGLE_SHEET_ID);
-      localStorage.removeItem(LS_GOOGLE_SHEET_NAME);
-      updateGoogleButton();
-      closeGoogleModal();
-      showToast('Disconnected from Google Drive');
-      await loadData(); // back to the empty/local source, banner updated
-      populateFilters();
-      renderDashboard();
-    }
-
-    // ---- Edit / Delete transactions ----
-
-    let activeEditId = null;
-    let pendingDeleteId = null;
-
     function openEditModal(id) {
       const row = procurementData.find(r => String(r.id) === String(id));
       if (!row) return;
@@ -1999,14 +1512,13 @@
     // ---- Data refresh (manual button + auto-sync) ----
 
     let lastSyncedAt = null;
-    let lastSheetTab = null;
 
     function dataRecordsOnly() {
       return procurementData.filter(r => !r.isSummary);
     }
 
     function anyModalOpen() {
-      return ['addEntryModal', 'googleDriveModal', 'editEntryModal', 'deleteConfirmModal'].some(id => {
+      return ['addEntryModal', 'editEntryModal', 'deleteConfirmModal'].some(id => {
         const m = document.getElementById(id);
         return m && !m.classList.contains('hidden');
       });
@@ -2019,9 +1531,9 @@
       }
     }
 
-    // Re-read the current data source (Google Sheet when connected, otherwise
-    // the local API / JSON) and re-render. Existing filter selections and the
-    // active status pill survive: populateFilters() preserves them.
+    // Re-read the current data source (linked file / cache / local API)
+    // and re-render. Existing filter selections survive: populateFilters()
+    // preserves them.
     async function refreshData(silent) {
       try {
         await loadData();
@@ -2030,23 +1542,13 @@
         lastSyncedAt = new Date();
         updateSyncStatus();
         if (!silent) {
-          showToast(isGoogleConnected() ? 'Refreshed from Google Sheet' : 'Data refreshed');
+          showToast('Data refreshed');
         }
       } catch (e) {
         console.warn('Refresh failed:', e);
         if (!silent) showToast('Refresh failed — see console');
       }
     }
-
-    // Auto-sync: when a Google Sheet is connected, re-read it every 60s while
-    // the tab is visible and no dialog is open, so manual edits made directly
-    // in Google Sheets show up on their own.
-    setInterval(() => {
-      if (!isGoogleConnected()) return;
-      if (document.visibilityState !== 'visible') return;
-      if (anyModalOpen()) return;
-      refreshData(true);
-    }, 60000);
 
 
 
@@ -2237,7 +1739,7 @@
 
     // Update KPI Cards — Total Spend is the plain sum of the TOTAL column
     // across every data row (summary rows excluded). The PO column is ignored
-    // for all sums, exactly as in the source Google Sheet.
+    // for all sums, exactly as in the source sheet.
     function updateKPIs(rows) {
 
       const totalSpend = rows.reduce((sum, r) => sum + r.amount, 0);
@@ -2548,7 +2050,7 @@
     /* === DYNAMIC TABLE HEADER START === */
     // Columns are read from the loaded data, like the first build: the
     // canonical dashboard fields always show (same labels/order as the
-    // original header), and any extra columns found in the Google Sheet
+    // original header), and any extra columns found in the linked file
     // or imported CSV (e.g. ACCOUNT CODE) are appended automatically
     // with their own header names — nothing is hardcoded beyond the
     // canonical fields the dashboard itself uses.
@@ -2644,7 +2146,7 @@
 
       if (rows.length === 0) {
 
-        tbody.innerHTML = `<tr><td colspan="${columns.length}" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${columns.length}" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — import a CSV/Excel file, or link a database file on the localhost server.' : 'No procurement records match your current filters.'}</td></tr>`;
 
         return;
 
@@ -3051,13 +2553,6 @@
 
 
 
-    // Google Drive modal events
-    document.getElementById('googleDriveBtn').addEventListener('click', openGoogleModal);
-    document.getElementById('closeGoogleModalBtn').addEventListener('click', closeGoogleModal);
-    document.getElementById('gdCancelBtn').addEventListener('click', closeGoogleModal);
-    document.getElementById('gdConnectBtn').addEventListener('click', connectGoogleFlow);
-    document.getElementById('gdPushBtn').addEventListener('click', pushToGoogleSheet);
-    document.getElementById('gdDisconnectBtn').addEventListener('click', disconnectGoogle);
     document.getElementById('refreshDataBtn').addEventListener('click', () => refreshData(false));
 
     // Initialize on load
@@ -3068,7 +2563,6 @@
 
       lastSyncedAt = new Date();
 
-      updateGoogleButton();
 
       populateFilters();
 
