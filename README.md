@@ -41,14 +41,17 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 
 ### Deploy it live (public URL)
 
-**GitHub Pages:** the static browser version in `live/` is published at
-<https://arerive.github.io/Finance/> by `.github/workflows/pages.yml`
-on every push to `main` (Pages source must be set to *GitHub Actions*).
-GitHub Pages cannot run the Python server, so `live/` parses Excel/CSV
-in the browser (vendored SheetJS for `.xlsx`, a native parser for
-`.csv` with 10 MB / 50,000-row caps) and fetches Google Sheets from
-the browser — files never touch a server. Exports from the static
-version neutralize spreadsheet formulas (leading `= + - @`).
+**GitHub Pages:** the old **Finance Database System** site in `docs/`
+(dashboard, transactions and suppliers pages, Google Drive connect)
+is published at <https://arerive.github.io/Finance/> by
+`.github/workflows/pages.yml` on every push to `main` (Pages source
+must be set to *GitHub Actions*). It includes secure browser-only
+CSV import: the file is parsed in the tab with a native parser
+(10 MB / 50,000-row caps, cells escaped at render, exports neutralize
+spreadsheet formulas leading `= + - @`), cached only in that
+browser's local storage, and shared with the transactions/suppliers
+pages. The newer dashboard's static site is not deployed to Pages;
+the Python server version below remains available locally.
 
 **Container/PaaS:** the included `Dockerfile` / `render.yaml` make this a one-click deploy:
 
