@@ -246,10 +246,11 @@
     }
 
     // Which linked workbook tab to read (mirrors the dashboard choice).
-    function chooseLinkedSheetTx(sheets) {
+    function chooseLinkedSheetTx(sheets, defaultSheet) {
       if (!sheets || !sheets.length) return '';
       const saved = localStorage.getItem('pv_linked_sheet');
       if (saved && sheets.includes(saved)) return saved;
+      if (defaultSheet && sheets.includes(defaultSheet)) return defaultSheet;
       const y = String(new Date().getFullYear());
       return sheets.find(s => String(s).includes(y)) || sheets[0];
     }
@@ -260,7 +261,7 @@
         if (metaRes.ok) {
           const meta = await metaRes.json();
           if (meta && meta.linked) {
-            const sheet = chooseLinkedSheetTx(Array.isArray(meta.sheets) ? meta.sheets : []);
+            const sheet = chooseLinkedSheetTx(Array.isArray(meta.sheets) ? meta.sheets : [], meta.defaultSheet);
             const res = await fetch('/api/procurement' + (sheet ? '?sheet=' + encodeURIComponent(sheet) : ''), { cache: 'no-store' });
             if (res.ok) {
               const actualSheet = res.headers.get('X-Linked-Sheet');

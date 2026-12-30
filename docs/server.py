@@ -123,6 +123,49 @@ def linked_sheet_names():
         return []
 
 
+_COUNTS_CACHE = {}
+
+
+def linked_default_sheet():
+    """(sheets, default_sheet) for the linked workbook.
+
+    default_sheet is where a fresh visitor should land: the
+    current-year-named sheet if it has records, else the first
+    sheet with records, else the current-year-named sheet, else
+    the first sheet. Counts are cached by file size+mtime so
+    /api/meta stays cheap. ([], None) for csv / no linked file."""
+    path, kind, _ = linked_file()
+    if not path or kind != 'xlsx':
+        return [], None
+    try:
+        st = os.stat(path)
+        key = (path, st.st_size, st.st_mtime_ns)
+    except OSError:
+        return linked_sheet_names(), None
+    hit = _COUNTS_CACHE.get('entry')
+    if hit and hit[0] == key:
+        return hit[1], hit[2]
+    sheets = linked_sheet_names()
+    counts = {}
+    for name in sheets:
+        try:
+            _, _, _, records, _, _ = read_linked(name)
+            counts[name] = sum(1 for r in records if not r.get('isSummary'))
+        except Exception:
+            counts[name] = 0
+    current = str(datetime.date.today().year)
+    with_data = [s for s in sheets if counts.get(s, 0) > 0]
+    by_current = next((s for s in sheets if current in s), None)
+    if by_current and counts.get(by_current, 0) > 0:
+        default = by_current
+    elif with_data:
+        default = next((s for s in with_data if current in s), with_data[0])
+    else:
+        default = by_current or (sheets[0] if sheets else None)
+    _COUNTS_CACHE['entry'] = (key, sheets, default)
+    return sheets, default
+
+
 def norm_header(h):
     return re.sub(r'[^a-z0-9]', '', str(h or '').lower())
 
@@ -595,8 +638,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/meta":
             _, kind, name = linked_file()
             warning = None if name else linked_warning()
+            sheets, default_sheet = linked_default_sheet() if name else ([], None)
             self._send_json({"linked": name, "kind": kind,
-                             "sheets": linked_sheet_names() if name else [],
+                             "sheets": sheets, "defaultSheet": default_sheet,
                              "warning": warning, "dataDir": DATA_DIR})
             return
         if parsed.path == "/api/procurement":
