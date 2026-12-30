@@ -9,6 +9,11 @@ let currentTable = null;
 let schemaCache = [];
 let searchTimer = null;
 let currentSource = null;
+/* Browser-only CSV import state: parsed locally in this tab, never sent
+   to the server. Shape: {name, headers, rows, kinds, fileName, truncated} */
+let clientCsv = null;
+const CLIENT_CSV_MAX_BYTES = 10 * 1024 * 1024;
+const CLIENT_CSV_MAX_ROWS = 50000;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,7 +35,7 @@ async function postJSON(url, body = {}) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
 }
-const SOURCE_ICONS = { sqlite: "🗄️", file: "📗", google: "📊" };
+const SOURCE_ICONS = { sqlite: "🗄️", file: "📗", google: "📊", "browser-csv": "🔒" };
 
 function renderSource(src) {
   if (!src) return;
@@ -38,7 +43,8 @@ function renderSource(src) {
   $("#sourceBadge").textContent = `${SOURCE_ICONS[src.type] || "📁"} ${src.label}`;
   const synced = src.last_synced ? ` · last synced ${new Date(src.last_synced).toLocaleString("en-MY")}` : "";
   $("#sourceDetail").textContent =
-    (src.type === "google" ? `Google Sheet: ${src.detail}` : `File: ${src.detail}`) + synced;
+    (src.type === "google" ? `Google Sheet: ${src.detail}`
+      : src.type === "browser-csv" ? src.detail : `File: ${src.detail}`) + synced;
   if (src.type === "google" && !$("#googleUrl").value) $("#googleUrl").value = src.detail || "";
 }
 function showSourceError(msg) {
@@ -48,8 +54,171 @@ function showSourceError(msg) {
 }
 function clearSourceError() { $("#sourceError").hidden = true; }
 
+/* === BROWSER CSV IMPORT (pure, node-testable) START === */
+/* Parses a CSV entirely in the browser. Cells are data only: they are
+   never executed, escaped (esc()) when rendered, and neutralized on
+   export so a cell starting with = + - @ can't become a spreadsheet
+   formula ("CSV/formula injection") when the export is opened later. */
+const _CSV_ISO_RE = /^\d{4}[-/]\d{1,2}([-/]\d{1,2})?([ T]\d{1,2}:\d{2}.*)?$/;
+const _CSV_US_RE = /^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/;
+const _CSV_MONEY_WORDS = ["amount", "balance", "price", "cost", "salary", "budget", "spent", "total", "revenue", "income", "value", "fee", "charge"];
+const _CSV_MAX_ROWS_PURE = 50000;
+
+function csvTryFloat(v) {
+  if (typeof v === "number") return v;
+  if (v == null || typeof v === "boolean") return NaN;
+  const s = String(v).trim().replace(/,/g, "").replace(/^(RM|MYR|\$|£|€)\s*/i, "").replace(/%$/, "");
+  return s === "" ? NaN : Number(s);
+}
+function csvIsDateVal(v) {
+  return typeof v === "string" && (_CSV_ISO_RE.test(v.trim()) || _CSV_US_RE.test(v.trim()));
+}
+function classifyCsvColumn(values) {
+  const sample = values.filter((v) => v !== null && v !== "" && v !== undefined).slice(0, 200);
+  if (!sample.length) return "text";
+  if (sample.every(csvIsDateVal)) return "date";
+  if (sample.every((v) => !Number.isNaN(csvTryFloat(v)))) return "numeric";
+  return "text";
+}
+function safeCsvHeaders(raw) {
+  const seen = new Map(), out = [];
+  raw.forEach((h, i) => {
+    let name = String(h ?? "").replace(/\s+/g, " ").trim() || `column_${i + 1}`;
+    if (seen.has(name)) { const n = seen.get(name) + 1; seen.set(name, n); name = `${name}_${n}`; }
+    else seen.set(name, 1);
+    out.push(name);
+  });
+  return out;
+}
+/* CSV text -> {headers, rows, truncated}. Handles BOM, quoted commas,
+   "" escaped quotes, and newlines inside quoted fields. */
+function parseCsvText(text) {
+  let t = String(text ?? "");
+  if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+  const rows = [];
+  let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (t[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"' && field === "") {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field); field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && t[i + 1] === "\n") i++;
+      row.push(field); field = ""; rows.push(row); row = [];
+    } else field += ch;
+  }
+  if (inQuotes) throw new Error("CSV has an unclosed quote (\") — the file may be truncated or malformed.");
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  const nonEmpty = rows.filter((r) => r.some((c) => String(c).trim() !== ""));
+  if (!nonEmpty.length) return null;
+  const width = Math.max(...nonEmpty.map((r) => r.length));
+  const headers = safeCsvHeaders(Array.from({ length: width }, (_, i) => nonEmpty[0][i] ?? ""));
+  const truncated = nonEmpty.length - 1 > _CSV_MAX_ROWS_PURE;
+  const dataRows = nonEmpty.slice(1, 1 + _CSV_MAX_ROWS_PURE).map((r) =>
+    Array.from({ length: width }, (_, i) => {
+      const v = String(r[i] ?? "").trim();
+      if (v === "") return null;
+      const n = csvTryFloat(v);
+      return Number.isNaN(n) ? v : n;
+    }));
+  return { headers, rows: dataRows, truncated };
+}
+function computeCsvStats(name, headers, rows, kinds) {
+  const columns = headers.map((colName, i) => {
+    const values = rows.map((r) => r[i]);
+    const present = values.filter((v) => v !== null && v !== undefined && v !== "");
+    const distinct = new Set(present.map((v) => String(v))).size;
+    const col = { name: colName, kind: kinds[i], type: colName && kinds[i] === "numeric" ? "REAL" : "TEXT",
+      count: present.length, null_count: rows.length - present.length, distinct_count: distinct, pk: false, notnull: false };
+    if (col.kind === "numeric" && present.length) {
+      const nums = present.map(csvTryFloat);
+      col.sum = nums.reduce((a, b) => a + b, 0);
+      col.avg = col.sum / nums.length;
+      col.min = Math.min(...nums); col.max = Math.max(...nums);
+    } else {
+      const freq = new Map();
+      present.forEach((v) => freq.set(String(v), (freq.get(String(v)) || 0) + 1));
+      col.top_values = [...freq.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count).slice(0, 8);
+    }
+    return col;
+  });
+  const score = (c) => {
+    const n = c.name.toLowerCase();
+    return ((n === "id" || n.endsWith("_id")) ? -50 : 0)
+      + (_CSV_MONEY_WORDS.some((w) => n.includes(w)) ? 40 : 0)
+      + (c.distinct_count > 10 ? 5 : 0);
+  };
+  const numericCols = columns.filter((c) => c.kind === "numeric" && c.count > 0);
+  const numericCol = numericCols.length ? numericCols.reduce((b, c) => (score(c) > score(b) ? c : b)).name : null;
+  const dateCol = columns.find((c) => c.kind === "date")?.name || null;
+  let series = [];
+  if (dateCol && numericCol) {
+    const di = headers.indexOf(dateCol), ni = headers.indexOf(numericCol);
+    const by = new Map();
+    for (const r of rows) {
+      if (r[di] == null) continue;
+      const key = String(r[di]);
+      const num = csvTryFloat(r[ni]);
+      by.set(key, (by.get(key) || 0) + (Number.isNaN(num) ? 0 : num));
+    }
+    series = [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value }));
+  }
+  return { table: name, row_count: rows.length, columns, numeric_column: numericCol, date_column: dateCol, series };
+}
+/* Formula-injection guard for exported CSVs opened in Excel/Sheets */
+function neutralizeCsvFormula(v) {
+  const s = String(v ?? "");
+  return /^[=+\-@\t\r]/.test(s) || /^\s*[=+\-@]/.test(s) ? "'" + s : s;
+}
+function buildCsvExport(headers, rows) {
+  const cell = (v) => {
+    const s = neutralizeCsvFormula(v == null ? "" : String(v));
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return [headers, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+/* === BROWSER CSV IMPORT (pure, node-testable) END === */
+
 /* ---------------- load everything from the DB schema ---------------- */
+/* Render the browser-imported CSV entirely from memory (no server data) */
+function renderClientCsv() {
+  clearSourceError();
+  const src = { type: "browser-csv", label: "Browser CSV (local only)",
+    detail: `${clientCsv.fileName} — parsed in your browser, not uploaded` };
+  renderSource(src);
+  $("#dbInfo").textContent =
+    `Browser CSV: ${clientCsv.fileName} · 1 table · ${clientCsv.headers.length} headers (local only, not uploaded)`;
+  $("#tableTabs").innerHTML =
+    `<button class="tab active" data-table="${esc(clientCsv.name)}">${esc(clientCsv.name)}<small>${clientCsv.rows.length} rows · ${clientCsv.headers.length} headers</small></button>`;
+  const stats = computeCsvStats(clientCsv.name, clientCsv.headers, clientCsv.rows, clientCsv.kinds);
+  const q = $("#search").value.trim().toLowerCase();
+  const matched = q ? clientCsv.rows.filter((r) => r.some((v) => String(v ?? "").toLowerCase().includes(q))) : clientCsv.rows;
+  const data = { headers: clientCsv.headers, rows: matched.slice(0, 500), total: matched.length };
+  renderKpis(stats);
+  renderSchema(stats);
+  renderCharts(stats);
+  renderDataTable(stats, data);
+  $("#lastUpdated").textContent = "Updated " + new Date().toLocaleTimeString("en-MY");
+  const statusEl = $("#browserCsvStatus");
+  if (statusEl) statusEl.textContent =
+    `✓ ${clientCsv.fileName}: ${clientCsv.rows.length} rows parsed in your browser only — nothing uploaded` +
+    (clientCsv.truncated ? ` (first ${CLIENT_CSV_MAX_ROWS} rows)` : "");
+  $("#exportCsvBtn").disabled = false;
+}
+
+function exitClientCsv() {
+  clientCsv = null;
+  $("#browserCsvStatus").textContent = "";
+  $("#exportCsvBtn").disabled = true;
+}
+
 async function loadAll() {
+  if (clientCsv) return renderClientCsv();
   const schema = await getJSON("/api/schema");
   schemaCache = schema.tables;
   clearSourceError();
@@ -202,7 +371,11 @@ function drawLine(cv, labels, values) {
 $("#refreshBtn").addEventListener("click", async (e) => {
   const btn = e.currentTarget, old = btn.textContent;
   btn.disabled = true; btn.textContent = "↻ Re-syncing…";
-  try { await postJSON("/api/refresh"); await loadAll(); clearSourceError(); }
+  try {
+    if (clientCsv) { renderClientCsv(); }
+    else { await postJSON("/api/refresh"); await loadAll(); }
+    clearSourceError();
+  }
   catch (err) { showSourceError(err.message); }
   finally { btn.disabled = false; btn.textContent = old; }
 });
@@ -219,6 +392,7 @@ $("#googleConnectBtn").addEventListener("click", async (e) => {
   btn.disabled = true; btn.textContent = "Connecting…";
   try {
     await postJSON("/api/source/google", { url });
+    exitClientCsv();
     currentTable = null;
     await loadAll();
   } catch (err) { showSourceError(err.message); }
@@ -235,6 +409,7 @@ $("#fileInput").addEventListener("change", async (e) => {
     let binary = "";
     for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     await postJSON("/api/upload", { filename: file.name, content_base64: btoa(binary) });
+    exitClientCsv();
     currentTable = null;
     await loadAll();
     $("#uploadStatus").textContent = `✓ ${file.name} loaded — headers auto-detected`;
@@ -245,8 +420,51 @@ $("#fileInput").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 
+/* --- Browser-only CSV import: file.text() -> parseCsvText() in this tab.
+       Nothing is sent to the server (no fetch/post of the file contents). --- */
+$("#browserCsvInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $("#browserCsvStatus").textContent = `Parsing ${file.name} in your browser…`;
+  try {
+    if (file.size > CLIENT_CSV_MAX_BYTES)
+      throw new Error(`That CSV is ${(file.size / 1024 / 1024).toFixed(1)} MB — browser import is limited to 10 MB so the tab stays responsive. Use the server upload above for larger files.`);
+    const parsed = parseCsvText(await file.text());
+    if (!parsed || !parsed.headers.length)
+      throw new Error("No headers found — the first row of the CSV should contain column names.");
+    const name = file.name.replace(/\.[^.]+$/, "").trim() || "csv_import";
+    clientCsv = {
+      name, headers: parsed.headers, rows: parsed.rows, truncated: parsed.truncated,
+      fileName: file.name,
+      kinds: parsed.headers.map((_, i) => classifyCsvColumn(parsed.rows.map((r) => r[i]))),
+    };
+    currentTable = name;
+    renderClientCsv();
+  } catch (err) {
+    $("#browserCsvStatus").textContent = "";
+    showSourceError(err.message);
+  }
+  e.target.value = "";
+});
+
+$("#exitBrowserCsvBtn").addEventListener("click", () => {
+  exitClientCsv();
+  loadAll().catch(showError);
+});
+
+$("#exportCsvBtn").addEventListener("click", () => {
+  if (!clientCsv) return showSourceError("Import a CSV in the browser first, then export it.");
+  const text = buildCsvExport(clientCsv.headers, clientCsv.rows);
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${clientCsv.name}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 $("#resetSampleBtn").addEventListener("click", async () => {
-  try { await postJSON("/api/source/sample"); currentTable = null; $("#googleUrl").value = ""; await loadAll(); }
+  try { await postJSON("/api/source/sample"); exitClientCsv(); currentTable = null; $("#googleUrl").value = ""; await loadAll(); }
   catch (err) { showSourceError(err.message); }
 });
 

@@ -51,6 +51,9 @@ input[type=search],input[type=url]{border:1px solid var(--line);border-radius:10
 .row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.5rem}
 .row input[type=url]{flex:1}
 input[type=file]{font:inherit;font-size:.85rem}
+.browser-import{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
+.browser-import h3{margin:.2rem 0 .3rem;font-size:.95rem}
+button:disabled{opacity:.45;cursor:not-allowed}
 .btn-ghost{background:#fff;border:1px solid var(--line);border-radius:10px;padding:.4rem .9rem;cursor:pointer;font-weight:600;color:var(--muted)}
 .btn-ghost:hover{color:var(--ink)}
 .error{background:#fdecec;border:1px solid #f5c6c6;color:#8a1f1f;border-radius:10px;padding:.7rem 1rem;margin:.6rem 0;font-size:.88rem}
