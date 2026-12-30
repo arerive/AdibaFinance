@@ -41,19 +41,28 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 
 ### Deploy it live (public URL)
 
-**GitHub Pages:** the old **Finance Database System** site in `docs/`
-(dashboard, transactions and suppliers pages, Google Drive connect)
-is published at <https://arerive.github.io/Finance/> by
-`.github/workflows/pages.yml` on every push to `main` (Pages source
-must be set to *GitHub Actions*). It includes secure browser-only
+**Localhost only (GitHub Pages is OFF):** the old **Finance
+Database System** site in `docs/` (dashboard, transactions and
+suppliers pages, Google Drive connect) runs on your own PC:
+
+```sh
+cd docs
+python server.py        # Python 3, standard library only — nothing to install
+# then open http://localhost:8000/
+```
+
+`docs/server.py` binds `127.0.0.1` (this PC only; set
+`HOST=0.0.0.0` to also allow your local network) and saves
+dashboard edits to `docs/data/procurement.json` via
+`/api/procurement`. The site includes secure browser-only
 CSV/Excel import: files are parsed in the tab with native parsers
-(CSV delimiter/header sniffing; a small zip+XML `.xlsx` reader — no
-third-party library, nothing uploaded; 10 MB / 50,000-row caps,
-cells escaped at render, exports neutralize spreadsheet formulas
-leading `= + - @`), cached only in that browser's local storage,
-and shared with the transactions/suppliers pages. The newer
-dashboard's static site is not deployed to Pages; the Python
-server version below remains available locally.
+(CSV delimiter/header sniffing; a small zip+XML `.xlsx` reader —
+no third-party library, nothing uploaded; 10 MB / 50,000-row
+caps, cells escaped at render, exports neutralize spreadsheet
+formulas leading `= + - @`), cached only in that browser's local
+storage, and shared with the transactions/suppliers pages. The
+newer dashboard's static site is not used; the Python server
+version below remains available locally.
 
 **Container/PaaS:** the included `Dockerfile` / `render.yaml` make this a one-click deploy:
 
