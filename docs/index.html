@@ -1198,10 +1198,12 @@
     let lastMetaOk = false;
     let lastLinkedError = '';
     let noDataHelpDismissed = false;
+    let lastInitError = ''; // first init/render error, surfaced in the help banner
 
     // When the dashboard ends up empty, explain precisely why (which folder
     // the server reads, meta warnings, read errors) instead of failing silently.
     function describeDataProblem() {
+      if (lastInitError) return 'The dashboard hit an error (' + lastInitError + '). Your records in the linked file are safe \u2014 please screenshot this message so it can be fixed.';
       if (procurementData && procurementData.length) return null;
       if (importedCsvActive) return null;
       if (!lastMetaOk && !lastMeta) return 'The dashboard could not reach the local server at /api/meta (no response, or the running server is an outdated copy without it). Stop any old server with stop-site.bat, then start the site again with AdibaFinance.vbs or AdibaFinance.bat from the updated folder and press Refresh.';
@@ -1616,18 +1618,18 @@
     // and re-render. Existing filter selections survive: populateFilters()
     // preserves them.
     async function refreshData(silent) {
+      let loadErr = null;
+      try { await loadData(); } catch (e) { loadErr = e; console.warn('Refresh load failed:', e); }
+      try { populateFilters(); } catch (e) { console.warn('populateFilters failed:', e); }
       try {
-        await loadData();
-        populateFilters();
         renderDashboard();
         lastSyncedAt = new Date();
         updateSyncStatus();
-        if (!silent) {
-          showToast('Data refreshed');
-        }
+        updateNoDataHelp();
+        if (!silent) showToast(loadErr ? 'Refresh failed \u2014 see console' : 'Data refreshed');
       } catch (e) {
-        console.warn('Refresh failed:', e);
-        if (!silent) showToast('Refresh failed — see console');
+        console.warn('Refresh render failed:', e);
+        if (!silent) showToast('Refresh failed \u2014 see console');
       }
     }
 
@@ -1901,6 +1903,11 @@
     }
 
     function updateCharts(rows) {
+
+      if (typeof Chart === 'undefined') { // CDN blocked/offline: charts are optional, never block the dashboard
+        console.warn('Chart.js not loaded \u2014 skipping charts');
+        return;
+      }
 
       // 1. Monthly Spend Trend
 
@@ -2398,11 +2405,11 @@
 
       updateKPIs(filtered); // total = plain sum of the TOTAL column
 
-      updateCharts(filtered);
-
       updateTable(filtered);
 
       renderYearTabs();
+
+      updateCharts(filtered); // last: decorative, must never block the data
 
     }
 
@@ -2637,16 +2644,12 @@
     // Initialize on load
 
     window.addEventListener('DOMContentLoaded', async () => {
-
-      await loadData();
-
+      lastInitError = '';
+      try { await loadData(); } catch (e) { console.error('loadData failed:', e); lastInitError = String((e && e.message) || e); }
       lastSyncedAt = new Date();
-
-
-      populateFilters();
-
-      renderDashboard();
-
+      try { populateFilters(); } catch (e) { console.error('populateFilters failed:', e); if (!lastInitError) lastInitError = String((e && e.message) || e); }
+      try { renderDashboard(); } catch (e) { console.error('renderDashboard failed:', e); if (!lastInitError) lastInitError = String((e && e.message) || e); }
+      updateNoDataHelp();
     });
 
   </script>

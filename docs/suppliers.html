@@ -372,8 +372,8 @@
     });
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await loadData();
-      render(aggregateSuppliers(records));
+      try { await loadData(); } catch (e) { console.error('loadData failed:', e); }
+      try { render(aggregateSuppliers(records)); } catch (e) { console.error('render failed:', e); }
     });
   </script>
 </body>
