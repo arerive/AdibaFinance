@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Generated data: sample database, synced Excel/Google cache, uploads, saved source
+data/*.db
+data/.source.json
+data/uploads/
