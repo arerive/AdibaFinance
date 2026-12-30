@@ -1,0 +1,25 @@
+id,date,supplier,item,amount,po,voucher
+1,2026-07-03,TechNova Sdn Bhd,Laser Printer Maintenance Kit,1450,PO-2026-1001,VCH-2607-01
+2,2026-07-10,Apex Office Supply,A4 Paper (50 Reams),725,PO-2026-1002,VCH-2607-02
+3,2026-07-18,NetCore Solutions,Cat6 Patch Cables (Box),980,PO-2026-1003,VCH-2607-03
+4,2026-07-25,TechNova Sdn Bhd,Toner Cartridge - Black,620,PO-2026-1001,VCH-2607-01
+5,2026-08-04,Global Hardware MY,24-Port Managed Switch,3200,PO-2026-1004,VCH-2608-01
+6,2026-08-12,Apex Office Supply,Ergonomic Office Chairs (4x),2400,PO-2026-1005,VCH-2608-02
+7,2026-08-19,SecureIT Systems,Firewall License Renewal,4800,PO-2026-1006,VCH-2608-03
+8,2026-08-27,Metro Logistics,Site Delivery & Freight,550,PO-2026-1007,VCH-2608-04
+9,2026-09-05,TechNova Sdn Bhd,Inkjet Business Printer,2850,PO-2026-1008,VCH-2609-01
+10,2026-09-14,NetCore Solutions,SFP+ Transceiver Modules (4x),1120,PO-2026-1009,VCH-2609-02
+11,2026-09-21,CloudServe Malaysia,Annual Cloud Backup Storage,3600,PO-2026-1010,VCH-2609-03
+12,2026-09-28,Apex Office Supply,Stationery & Label Rolls,430,PO-2026-1011,VCH-2609-04
+13,2026-10-06,Global Hardware MY,UPS Battery Backup 1500VA,1950,PO-2026-1012,VCH-2610-01
+14,2026-10-13,TechNova Sdn Bhd,Toner Cartridge - Color Set,1380,PO-2026-1013,VCH-2610-02
+15,2026-10-20,Metro Logistics,Multi-Site Equipment Courier,890,PO-2026-1014,VCH-2610-03
+16,2026-10-29,SecureIT Systems,Access Control Reader Unit,2150,PO-2026-1015,
+17,2026-11-04,CloudServe Malaysia,Server SSL Certificates,1250,PO-2026-1016,VCH-2611-01
+18,2026-11-11,NetCore Solutions,Rack Mount Patch Panel 24P,680,PO-2026-1017,VCH-2611-02
+19,2026-11-18,Global Hardware MY,External SSD 2TB (3x),2340,PO-2026-1018,
+20,2026-11-26,Apex Office Supply,A4 Paper (80 Reams),1160,PO-2026-1019,VCH-2611-03
+21,2026-12-03,TechNova Sdn Bhd,Printer Drum Unit Replacement,1680,PO-2026-1020,
+22,2026-12-09,Metro Logistics,Express Site Dispatch,640,PO-2026-1021,VCH-2612-01
+23,2026-12-15,SecureIT Systems,CCTV Storage Drive 8TB (2x),2700,PO-2026-1022,
+24,2026-12-21,NetCore Solutions,Network Cable Tester Kit,850,PO-2026-1023,

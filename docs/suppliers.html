@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suppliers — Finance Database System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slateNavy: '#1F2937',
+            brandTeal: '#0F766E',
+            brandTealLight: '#14B8A6',
+            canvasGray: '#F4F5F7'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    @media (max-width: 639.98px) {
+      table.responsive-table thead { display: none; }
+      table.responsive-table, table.responsive-table tbody { display: block; width: 100%; }
+      table.responsive-table tr { display: block; width: 100%; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
+      table.responsive-table tbody tr:last-child { border-bottom: none; }
+      table.responsive-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 16px; white-space: normal !important; text-align: right; }
+      table.responsive-table td:not([colspan])::before { content: attr(data-label); flex-shrink: 0; font-weight: 600; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #9CA3AF; text-align: left; }
+      table.responsive-table td[colspan] { display: block; text-align: center; padding: 28px 16px; }
+    }
+  </style>
+</head>
+<body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
+
+  <!-- Cosmetic passcode gate (real security lives in Google account + Sheet sharing) -->
+  <div id="gateOverlay" class="hidden fixed inset-0 z-[100] bg-slateNavy/95 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+      <h2 class="text-base font-bold text-slateNavy">Restricted access</h2>
+      <p class="text-xs text-gray-500 mt-1">Enter the dashboard passcode to continue.</p>
+      <input id="gateInput" type="password" autocomplete="off" placeholder="Passcode" class="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+      <p id="gateError" class="hidden mt-2 text-xs font-medium text-red-600">Wrong passcode — try again.</p>
+      <button id="gateBtn" class="mt-4 w-full px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white transition cursor-pointer">Unlock</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const GATE_PASSCODE = 'Finance2026!'; // change the passcode here
+      if (GATE_PASSCODE && sessionStorage.getItem('pv_gate_ok') !== 'ok') {
+        const ov = document.getElementById('gateOverlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+        const tryUnlock = () => {
+          const v = document.getElementById('gateInput').value;
+          if (v === GATE_PASSCODE) {
+            sessionStorage.setItem('pv_gate_ok', 'ok');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+          } else {
+            const e = document.getElementById('gateError');
+            e.classList.remove('hidden');
+            document.getElementById('gateInput').value = '';
+            document.getElementById('gateInput').focus();
+          }
+        };
+        document.getElementById('gateBtn').addEventListener('click', tryUnlock);
+        document.getElementById('gateInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') tryUnlock(); });
+      }
+    })();
+  </script>
+
+
+  <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">Finance Database System — Suppliers</h1>
+      </div>
+      <a href="./" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+        </svg>
+        Dashboard
+      </a>
+    </div>
+  </header>
+
+  <div id="sourceBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+    <div id="sourceBannerBox" class="rounded-lg border px-4 py-2.5 text-sm"></div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Chart card -->
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold text-slateNavy">Spend by Supplier (RM)</h2>
+          <p class="text-xs text-gray-500">All suppliers, sorted descending · <span id="supplierCountLabel">0 suppliers</span></p>
+        </div>
+        <div class="relative">
+          <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+          </svg>
+          <input id="supplierSearch" type="text" placeholder="Filter suppliers..." class="w-full sm:w-64 rounded-lg border border-gray-300 bg-gray-50 pl-9 pr-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal" />
+        </div>
+      </div>
+      <div id="chartWrap" class="relative w-full" style="height: 480px;">
+        <canvas id="allSuppliersChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Table card -->
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-200">
+        <h2 class="text-sm font-bold text-slateNavy">Supplier Totals</h2>
+        <p class="text-xs text-gray-500">Ranked by total spend across every record.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="responsive-table min-w-full divide-y divide-gray-200 text-sm">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">#</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Supplier</th>
+              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Records</th>
+              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Total (RM)</th>
+              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">% of Total</th>
+            </tr>
+          </thead>
+          <tbody id="supplierTableBody" class="divide-y divide-gray-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ---- Shared data-source logic (same connection as the dashboard, stored
+    // in this origin's localStorage by index.html) ----
+
+    const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
+    const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
+    const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
+    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
+
+    let googleToken = null;
+    let googleTokenExpiry = 0;
+    let googleTokenClient = null;
+    let lastSheetTab = null;
+
+    const googleClientId = () => localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
+    const googleSheetId = () => localStorage.getItem(LS_GOOGLE_SHEET_ID) || '';
+    const isGoogleConnected = () => !!(googleSheetId() && googleClientId());
+
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-src="' + src + '"]');
+        if (existing) { resolve(); return; }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.setAttribute('data-src', src);
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    function requestGoogleToken(prompt) {
+      return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
+        if (!googleTokenClient) {
+          googleTokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: googleClientId(),
+            scope: GOOGLE_SCOPES,
+            callback: (resp) => {
+              if (resp && resp.error) { reject(new Error(resp.error)); return; }
+              googleToken = resp.access_token;
+              googleTokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
+              resolve(googleToken);
+            },
+            error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
+          });
+        }
+        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
+      }));
+    }
+
+    async function getGoogleToken(forcePrompt) {
+      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
+      return requestGoogleToken(forcePrompt);
+    }
+
+    async function sheetsApi(method, pathSuffix, body) {
+      const token = await getGoogleToken();
+      const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + pathSuffix, {
+        method: method,
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.status === 401) { googleToken = null; throw new Error('Google token expired'); }
+      if (!res.ok) throw new Error('Sheets API ' + res.status + ': ' + (await res.text()).slice(0, 200));
+      return res.json();
+    }
+
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id',
+      date: 'date', entrydate: 'date',
+      supplier: 'supplier', suppliername: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      po: 'po', ponumber: 'po', pono: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+    };
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    function parseAmount(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function sheetRowsToRecords(rows) {
+      if (!rows.length) return [];
+      const headerRow = rows[0];
+      const canonIdx = {};
+      headerRow.forEach((h, idx) => {
+        const key = HEADER_ALIASES[normHeader(h)];
+        if (key && canonIdx[key] == null) canonIdx[key] = idx;
+      });
+      if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return [];
+      const out = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
+        const get = j => (j != null && j >= 0 && r[j] != null) ? r[j] : '';
+        const rec = {
+          id: String(get(canonIdx.id)).trim() === '' ? i : get(canonIdx.id),
+          date: String(get(canonIdx.date)).trim(),
+          supplier: String(get(canonIdx.supplier)).trim(),
+          item: String(get(canonIdx.item)).trim(),
+          amount: parseAmount(get(canonIdx.amount)),
+          po: String(get(canonIdx.po)).trim(),
+          voucher: String(get(canonIdx.voucher)).trim()
+        };
+        // A row only counts as a grand-total/summary row when it has NO real
+        // transaction content: no supplier, no item, no PO, no date — some
+        // cell is just the word TOTAL/JUMLAH/SUM. Real records (even with an
+        // empty date/PO, or a DEPARTMENT named "TOTAL") are always kept.
+        const isLabelCell = (v) => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(v == null ? '' : v).trim());
+        const labelHit = r.some(isLabelCell);
+        const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+        const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
+        const noItem = rec.item === '' || isLabelCell(rec.item);
+        if (labelHit && rec.po === '' && !hasRealDate && noSupplier && noItem) rec.isSummary = true;
+        out.push(rec);
+      }
+      return out;
+    }
+
+    function normalizeRecords(arr) {
+      const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
+      return list.map((r, i) => {
+        const rec = {
+          id: r.id != null ? r.id : Date.now() + i,
+          date: String(r.date || ''),
+          supplier: String(r.supplier || ''),
+          item: String(r.item || ''),
+          amount: parseFloat(r.amount) || 0,
+          po: String(r.po || ''),
+          voucher: r.voucher != null ? String(r.voucher) : ''
+        };
+        Object.keys(r).forEach(k => { if (!(k in rec)) rec[k] = r[k]; });
+        if (r.isSummary) rec.isSummary = true;
+        return rec;
+      });
+    }
+
+    let records = [];
+
+    function setBanner(kind, detail) {
+      const banner = document.getElementById('sourceBanner');
+      const box = document.getElementById('sourceBannerBox');
+      const n = records.filter(r => !r.isSummary).length;
+      const total = records.filter(r => !r.isSummary).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const styles = {
+        sheet: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
+                 text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + (lastSheetTab ? ' · tab “' + lastSheetTab + '”' : '') + ' · ' + n + ' records · ' + formatRM(total) + ' total' },
+        local: { cls: 'border-gray-200 bg-gray-50 text-gray-700',
+                 text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' },
+        csv: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
+                 text: 'Loaded from CSV file “' + (localStorage.getItem('pv_imported_csv_name') || 'CSV') + '” (browser only, imported on the dashboard) · ' + n + ' records · ' + formatRM(total) + ' total' },
+        empty: { cls: 'border-amber-200 bg-amber-50 text-amber-900',
+                 text: 'No data loaded — open the dashboard and connect your Google Sheet first, then revisit this page.' },
+        error: { cls: 'border-red-200 bg-red-50 text-red-700',
+                 text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + ' — retry, or reconnect from the dashboard.' }
+      };
+      const s = styles[kind] || styles.empty;
+      box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
+      box.textContent = s.text;
+      banner.classList.remove('hidden');
+    }
+
+    async function loadData() {
+      if (isGoogleConnected()) {
+        try {
+          const meta = await sheetsApi('GET', googleSheetId() + '?fields=sheets.properties.title');
+          const title = meta.sheets[0].properties.title;
+          lastSheetTab = title;
+          const data = await sheetsApi('GET', googleSheetId() + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
+          records = normalizeRecords(sheetRowsToRecords(data.values || []));
+          setBanner('sheet');
+          return;
+        } catch (e) {
+          console.warn('Google Sheet load failed:', e);
+          setBanner('error', (e && e.message) || 'unknown error');
+          return;
+        }
+      }
+      try {
+        const cachedCsv = JSON.parse(localStorage.getItem('pv_imported_csv_records') || 'null');
+        if (Array.isArray(cachedCsv) && cachedCsv.length) {
+          records = normalizeRecords(cachedCsv);
+          setBanner('csv');
+          return;
+        }
+      } catch (e) { /* ignore bad/missing cache */ }
+      try {
+        const res = await fetch('/api/procurement', { cache: 'no-store' });
+        if (res.ok) {
+          records = normalizeRecords(await res.json());
+          setBanner(records.length > 0 ? 'local' : 'empty');
+          return;
+        }
+      } catch (e) { /* no local API */ }
+      records = [];
+      setBanner('empty');
+    }
+
+    // ---- Aggregation + rendering ----
+
+    // Build the sorted supplier breakdown: [{ supplier, count, total, share }]
+    function aggregateSuppliers(recs) {
+      const map = {};
+      recs.forEach(r => {
+        if (r.isSummary) return;
+        const s = r.supplier || '(no supplier)';
+        if (!map[s]) map[s] = { supplier: s, count: 0, total: 0 };
+        map[s].count += 1;
+        map[s].total += Number(r.amount) || 0;
+      });
+      const grand = Object.values(map).reduce((s, e) => s + e.total, 0);
+      return Object.values(map)
+        .sort((a, b) => b.total - a.total)
+        .map(e => ({ ...e, share: grand > 0 ? (e.total / grand) * 100 : 0 }));
+    }
+
+    let allSuppliersChart = null;
+
+    function render(entries) {
+      // Chart (all supplied entries, tall canvas)
+      const wrap = document.getElementById('chartWrap');
+      wrap.style.height = Math.max(480, entries.length * 28 + 40) + 'px';
+      if (allSuppliersChart) allSuppliersChart.destroy();
+      allSuppliersChart = new Chart(document.getElementById('allSuppliersChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: entries.map(e => e.supplier),
+          datasets: [{
+            label: 'Spend (RM)',
+            data: entries.map(e => e.total),
+            backgroundColor: '#1F2937',
+            hoverBackgroundColor: '#0F766E',
+            borderRadius: 6,
+            barThickness: 18
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => ' ' + formatRM(ctx.parsed.x) } }
+          },
+          scales: {
+            x: { ticks: { callback: (v) => 'RM ' + Number(v).toLocaleString('en-MY') } }
+          }
+        }
+      });
+
+      // Table
+      const tbody = document.getElementById('supplierTableBody');
+      if (!entries.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-10 text-center text-gray-400 text-sm">No suppliers found.</td></tr>';
+      } else {
+        tbody.innerHTML = entries.map((e, i) => `
+          <tr class="hover:bg-gray-50 transition">
+            <td data-label="Rank" class="px-4 py-3 text-gray-400 font-mono text-xs">${i + 1}</td>
+            <td data-label="Supplier" class="px-4 py-3 font-medium text-slateNavy">${e.supplier.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</td>
+            <td data-label="Records" class="px-4 py-3 text-right text-gray-700">${e.count}</td>
+            <td data-label="Total (RM)" class="px-4 py-3 text-right font-semibold text-slateNavy">${formatRM(e.total)}</td>
+            <td data-label="% of Total" class="px-4 py-3 text-right text-gray-500">${e.share.toFixed(1)}%</td>
+          </tr>
+        `).join('');
+      }
+      document.getElementById('supplierCountLabel').textContent = entries.length + ' supplier' + (entries.length !== 1 ? 's' : '');
+    }
+
+    document.getElementById('supplierSearch').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const all = aggregateSuppliers(records);
+      render(q ? all.filter(s => s.supplier.toLowerCase().includes(q)) : all);
+    });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadData();
+      render(aggregateSuppliers(records));
+    });
+  </script>
+</body>
+</html>

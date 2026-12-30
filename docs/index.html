@@ -1,0 +1,2558 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Finance Database System</title>
+
+  <!-- Google Fonts: Inter -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+
+  <style>
+    /* Mobile (<640px): each table row becomes a stacked mini-card so nothing
+       overlaps; the fixed-column table is used from sm (640px) upward. */
+    @media (max-width: 639.98px) {
+      table.responsive-table thead { display: none; }
+      table.responsive-table, table.responsive-table tbody { display: block; width: 100%; }
+      table.responsive-table tr { display: block; width: 100%; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
+      table.responsive-table tbody tr:last-child { border-bottom: none; }
+      table.responsive-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 16px; white-space: normal !important; text-align: right; }
+      table.responsive-table td:not([colspan])::before { content: attr(data-label); flex-shrink: 0; font-weight: 600; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #9CA3AF; text-align: left; }
+      table.responsive-table td[colspan] { display: block; text-align: center; padding: 28px 16px; }
+    }
+  </style>
+
+  <!-- Chart.js CDN -->
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+
+    tailwind.config = {
+
+      theme: {
+
+        extend: {
+
+          fontFamily: {
+
+            sans: ['Inter', 'sans-serif'],
+
+          },
+
+          colors: {
+
+            slateNavy: '#1F2937',
+
+            brandTeal: '#0F766E',
+
+            brandTealLight: '#14B8A6',
+
+            statusPaid: '#15803D',
+
+            statusPending: '#B45309',
+
+            canvasGray: '#F3F4F6',
+
+          }
+
+        }
+
+      }
+
+    }
+
+  </script>
+
+</head>
+
+<body class="bg-canvasGray text-gray-800 font-sans antialiased min-h-screen">
+
+  <!-- Cosmetic passcode gate (real security lives in Google account + Sheet sharing) -->
+  <div id="gateOverlay" class="hidden fixed inset-0 z-[100] bg-slateNavy/95 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+      <h2 class="text-base font-bold text-slateNavy">Restricted access</h2>
+      <p class="text-xs text-gray-500 mt-1">Enter the dashboard passcode to continue.</p>
+      <input id="gateInput" type="password" autocomplete="off" placeholder="Passcode" class="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+      <p id="gateError" class="hidden mt-2 text-xs font-medium text-red-600">Wrong passcode — try again.</p>
+      <button id="gateBtn" class="mt-4 w-full px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white transition cursor-pointer">Unlock</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const GATE_PASSCODE = 'Finance2026!'; // change the passcode here
+      if (GATE_PASSCODE && sessionStorage.getItem('pv_gate_ok') !== 'ok') {
+        const ov = document.getElementById('gateOverlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+        const tryUnlock = () => {
+          const v = document.getElementById('gateInput').value;
+          if (v === GATE_PASSCODE) {
+            sessionStorage.setItem('pv_gate_ok', 'ok');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+          } else {
+            const e = document.getElementById('gateError');
+            e.classList.remove('hidden');
+            document.getElementById('gateInput').value = '';
+            document.getElementById('gateInput').focus();
+          }
+        };
+        document.getElementById('gateBtn').addEventListener('click', tryUnlock);
+        document.getElementById('gateInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') tryUnlock(); });
+      }
+    })();
+  </script>
+
+
+
+
+  <!-- Header Banner -->
+
+  <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+
+      <div class="flex items-center gap-3">
+
+        <div class="w-10 h-10 rounded-lg bg-brandTeal flex items-center justify-center shadow-inner shrink-0">
+
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+
+          </svg>
+
+        </div>
+
+        <div>
+
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Finance Database System</h1>
+
+        </div>
+
+      </div>
+
+
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+
+        <button id="refreshDataBtn" title="Re-read data from the connected source (Google Sheet or local data file)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+
+          </svg>
+
+          Refresh
+
+        </button>
+
+        <button id="googleDriveBtn" title="Connect to Google Drive and choose the data Sheet" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+
+          </svg>
+
+          <span id="googleDriveBtnLabel">Connect Google Drive</span>
+
+        </button>
+
+        <button id="importCsvBtn" title="Import a CSV file — parsed in your browser only, nothing is uploaded" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+
+          </svg>
+
+          Import CSV
+
+        </button>
+
+        <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden">
+
+        <button id="exportCsvBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+
+          </svg>
+
+          Export CSV
+
+        </button>
+
+        <button id="openAddModalBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white shadow transition cursor-pointer">
+
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+
+          </svg>
+
+          Add Entry
+
+        </button>
+
+      </div>
+
+    </div>
+
+  </header>
+
+
+
+  <!-- Data source status banner -->
+  <div id="dataSourceBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+
+    <div id="dataSourceBox" class="rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2">
+
+      <span id="dataSourceIcon"></span>
+
+      <span id="dataSourceText"></span>
+
+    </div>
+
+  </div>
+
+  <!-- Main Content -->
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+
+
+    <!-- Filter / Slicer Bar -->
+
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+
+        <!-- Month-Year Filter -->
+
+        <div class="lg:col-span-2">
+
+          <label for="monthFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Month-Year</label>
+
+          <select id="monthFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Months</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Supplier Filter -->
+
+        <div class="lg:col-span-3">
+
+          <label for="supplierFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Supplier</label>
+
+          <select id="supplierFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Suppliers</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Department Filter -->
+
+        <div class="lg:col-span-2">
+
+          <label for="departmentFilter" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Department</label>
+
+          <select id="departmentFilter" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal">
+
+            <option value="ALL">All Departments</option>
+
+          </select>
+
+        </div>
+
+
+
+        <!-- Search Input -->
+
+        <div class="lg:col-span-3">
+
+          <label for="searchInput" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Search Records</label>
+
+          <div class="relative">
+
+            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+
+            </svg>
+
+            <input id="searchInput" type="text" placeholder="Item, PO, Voucher, Supplier..." class="w-full rounded-lg border border-gray-300 bg-gray-50 pl-9 pr-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brandTeal focus:border-brandTeal" />
+
+          </div>
+
+        </div>
+
+
+
+        <!-- Reset Button -->
+
+        <div class="lg:col-span-1 flex lg:justify-end">
+
+          <button id="resetFiltersBtn" class="w-full lg:w-auto px-3 py-2 rounded-lg text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer">
+
+            Reset
+
+          </button>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+
+    <!-- KPI Cards -->
+
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+      <!-- Total Spend -->
+
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-brandTeal">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Spend</p>
+
+          <span class="p-2 rounded-lg bg-teal-50 text-brandTeal">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiTotalSpend" class="mt-2 text-2xl font-bold text-slateNavy">RM 0.00</p>
+
+      </div>
+
+      <!-- Total Transactions -->
+
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-slateNavy">
+
+        <div class="flex items-center justify-between">
+
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Transactions</p>
+
+          <span class="p-2 rounded-lg bg-gray-100 text-slateNavy">
+
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h6m-6 4h6m-6-8h2" />
+
+            </svg>
+
+          </span>
+
+        </div>
+
+        <p id="kpiTotalRecords" class="mt-2 text-2xl font-bold text-slateNavy">0</p>
+
+        <p class="mt-1 text-xs text-gray-500">transaction records</p>
+
+      </div>
+
+
+
+
+
+
+
+
+    </section>
+
+
+
+    <!-- 3 Interactive Charts Grid -->
+
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Monthly Spend Trend (Line Chart) -->
+
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
+
+        <div class="flex items-center justify-between mb-4">
+
+          <h2 class="text-sm font-bold text-slateNavy">Monthly Spend Trend (RM)</h2>
+
+          <span class="text-xs text-gray-400">Smooth trend line</span>
+
+        </div>
+
+        <div class="relative h-64 w-full">
+
+          <canvas id="monthlyTrendChart"></canvas>
+
+        </div>
+
+      </div>
+
+
+
+      <!-- Spend by Supplier (Horizontal Bar Chart) -->
+
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
+
+        <div class="flex items-center justify-between mb-4">
+
+          <h2 class="text-sm font-bold text-slateNavy">Spend by Supplier</h2>
+
+          <p class="text-xs text-gray-500">Top 10 by total spend · amounts on bars</p>
+
+          <span class="text-xs text-gray-400">Top 10 · <a href="suppliers.html" target="_blank" rel="noopener" class="text-brandTeal font-semibold hover:underline cursor-pointer">See more</a></span>
+
+        </div>
+
+        <div class="relative h-64 w-full hidden sm:block">
+
+          <canvas id="supplierBarChart"></canvas>
+
+        </div>
+
+        <!-- Mobile: ranked list instead of the canvas (no clipped labels) -->
+        <div id="supplierListMobile" class="sm:hidden"></div>
+
+      </div>
+
+    </section>
+
+    <!-- Interactive Transactions Table -->
+
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+
+      <div class="px-5 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+
+        <div>
+
+          <h2 class="text-sm font-bold text-slateNavy">Procurement Transactions</h2>
+
+          <p class="text-xs text-gray-500">Click column headers to sort.</p>
+
+        </div>
+
+        <span id="tableCountBadge" class="inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+
+          24 records
+
+        </span>
+
+      </div>
+
+
+
+      <div class="overflow-hidden">
+
+        <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
+
+          <colgroup>
+            <col style="width:5%" />
+            <col style="width:8%" />
+            <col style="width:9%" />
+            <col style="width:15%" />
+            <col style="width:16%" />
+            <col style="width:10%" />
+            <col style="width:11%" />
+            <col style="width:10%" />
+            <col style="width:8%" />
+            <col style="width:8%" />
+          </colgroup>
+
+          <thead class="bg-gray-50">
+
+            <tr>
+
+              <th data-sort="id" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">ID <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+
+              <th data-sort="date" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="supplier" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Supplier Name <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="item" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Description Item <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="department" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Department <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="amount" class="sort-header px-2.5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Amount (RM) <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="po" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="voucher" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Voucher No. <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="deliveryDate" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Delivery Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+            </tr>
+
+          </thead>
+
+          <tbody id="transactionsBody" class="divide-y divide-gray-100 bg-white">
+
+            <!-- Populated dynamically via JS -->
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+      <div class="px-5 py-3 border-t border-gray-200 bg-gray-50 text-center">
+
+        <a href="transactions.html" target="_blank" rel="noopener" class="text-sm font-semibold text-brandTeal hover:underline cursor-pointer">See all <span id="seeAllCount">0</span> transactions →</a>
+
+      </div>
+
+    </section>
+
+
+
+  </main>
+
+
+
+  <!-- Add New Entry Modal -->
+
+  <!-- Google Drive Connection Modal -->
+  <div id="googleDriveModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+
+      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Google Drive Connection</h3>
+
+        <button id="closeGoogleModalBtn" class="text-gray-300 hover:text-white cursor-pointer text-xl leading-none">&times;</button>
+
+      </div>
+
+      <div class="p-5 space-y-4 text-sm">
+
+        <div id="gdConnectedBox" class="hidden rounded-lg border border-teal-200 bg-teal-50 p-3">
+
+          <p class="font-semibold text-gray-800">Connected: <span id="gdSheetName">—</span></p>
+
+          <p class="text-xs text-gray-500 break-all mt-0.5">Sheet ID: <span id="gdSheetId">—</span></p>
+
+        </div>
+
+        <div id="gdClientIdSection">
+
+          <label for="gdClientIdInput" class="block text-xs font-semibold text-gray-600 mb-1">Google OAuth Client ID (one-time setup)</label>
+
+          <input id="gdClientIdInput" type="text" placeholder="xxxxxxxx.apps.googleusercontent.com" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          <p class="text-xs text-gray-500 mt-1.5 leading-relaxed">Create it free at <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" class="text-teal-600 font-medium underline">Google Cloud Console → Credentials</a> → Create Credentials → OAuth client ID → <em>Web application</em>. Enable the <em>Google Sheets API</em> and <em>Google Picker API</em> for the project, add <code class="bg-gray-100 px-1 rounded">https://arerive.github.io</code> (plus <code class="bg-gray-100 px-1 rounded">http://localhost:8000</code> for local use) under Authorized JavaScript origins. Full walkthrough: <code class="bg-gray-100 px-1 rounded">docs/GOOGLE_DRIVE_SETUP.md</code>.</p>
+
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+
+          <button id="gdConnectBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold bg-brandTeal hover:bg-teal-600 text-white shadow transition cursor-pointer">Sign in with Google &amp; choose sheet</button>
+
+          <button id="gdPushBtn" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer" title="Writes everything currently in the table into the selected Sheet">Push current data to sheet</button>
+
+          <button id="gdDisconnectBtn" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition cursor-pointer">Disconnect</button>
+
+        </div>
+
+        <p class="text-xs text-gray-500 leading-relaxed">During sign-in Google may show an <em>“unverified app”</em> warning — click <em>Advanced → Go to (unsafe)</em>; that's expected because the OAuth client is your own personal one. Your password is never shared with the site.</p>
+
+      </div>
+
+      <div class="px-5 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+
+        <button id="gdCancelBtn" class="px-4 py-2 rounded-lg text-sm font-medium bg-gray-200 hover:bg-gray-300 text-gray-700 transition cursor-pointer">Close</button>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <div id="addEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+
+      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Add New Procurement Entry</h3>
+
+        <button id="closeAddModalBtn" class="text-gray-300 hover:text-white cursor-pointer">
+
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+
+          </svg>
+
+        </button>
+
+      </div>
+
+      <form id="addEntryForm" class="p-5 space-y-4">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Date * (dd/mm/yyyy)</label>
+
+            <div class="flex gap-2">
+              <select id="newDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="newDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="newDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
+
+          </div>
+
+          <div>
+
+            <label for="newAmount" class="block text-xs font-semibold text-gray-600 mb-1">Amount (RM) *</label>
+
+            <input id="newAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="newSupplier" class="block text-xs font-semibold text-gray-600 mb-1">Supplier Name *</label>
+
+          <input id="newSupplier" type="text" required placeholder="e.g. TechNova Sdn Bhd" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div>
+
+          <label for="newItem" class="block text-xs font-semibold text-gray-600 mb-1">Description Item *</label>
+
+          <input id="newItem" type="text" required placeholder="e.g. Network Switch 48-Port" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newPo" class="block text-xs font-semibold text-gray-600 mb-1">PO Number *</label>
+
+            <input id="newPo" type="text" required placeholder="PO-2026-1024" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="newVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number (optional)</label>
+
+            <input id="newVoucher" type="text" placeholder="Optional" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="newDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy) — optional</label>
+
+          <div class="flex gap-2">
+            <select id="newDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery day"></select>
+            <select id="newDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery month"></select>
+            <select id="newDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Delivery year"></select>
+          </div>
+
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+
+          <button type="button" id="cancelAddModalBtn" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+          <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brandTeal hover:bg-teal-700 cursor-pointer">Save Entry</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+
+
+  <!-- Edit Transaction Modal -->
+
+  <div id="editEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+
+      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Edit Transaction <span id="editIdLabel" class="text-teal-300"></span></h3>
+
+        <button id="closeEditModalBtn" class="text-gray-300 hover:text-white cursor-pointer text-xl leading-none">&times;</button>
+
+      </div>
+
+      <form id="editEntryForm" class="p-5 space-y-4">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="editDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Date (dd/mm/yyyy)</label>
+
+            <div class="flex gap-2">
+              <select id="editDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="editDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="editDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
+
+          </div>
+
+          <div>
+
+            <label for="editAmount" class="block text-xs font-semibold text-gray-600 mb-1">Amount (RM) *</label>
+
+            <input id="editAmount" type="number" step="0.01" min="0" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="editSupplier" class="block text-xs font-semibold text-gray-600 mb-1">Supplier Name *</label>
+
+          <input id="editSupplier" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div>
+
+          <label for="editItem" class="block text-xs font-semibold text-gray-600 mb-1">Description Item *</label>
+
+          <input id="editItem" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="editDepartment" class="block text-xs font-semibold text-gray-600 mb-1">Department</label>
+
+            <input id="editDepartment" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="editDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy)</label>
+
+            <div class="flex gap-2">
+              <select id="editDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="editDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="editDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="editPo" class="block text-xs font-semibold text-gray-600 mb-1">PO Number</label>
+
+            <input id="editPo" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="editVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number</label>
+
+            <input id="editVoucher" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+
+          <button type="button" id="cancelEditModalBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-brandTeal hover:bg-teal-600 cursor-pointer">Save Changes</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+  <!-- Delete Confirm Modal -->
+
+  <div id="deleteConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full overflow-hidden">
+
+      <div class="bg-red-600 text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Delete Transaction</h3>
+
+        <button id="closeDeleteModalBtn" class="text-red-100 hover:text-white cursor-pointer text-xl leading-none">&times;</button>
+
+      </div>
+
+      <div class="p-5 text-sm text-gray-700">
+
+        <p>Delete this record permanently from the Google Sheet?</p>
+
+        <p id="deleteConfirmText" class="mt-3 font-semibold text-slateNavy"></p>
+
+      </div>
+
+      <div class="px-5 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
+
+        <button id="cancelDeleteModalBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+        <button id="deleteConfirmBtn" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer">Delete</button>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Mark Paid Modal -->
+
+
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slateNavy text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2">
+
+    <span id="toastMessage"></span>
+
+  </div>
+
+
+
+  <script>
+
+    // =========================================================================
+    // DATA SOURCE — Google Sheets (stored in Google Drive)
+    // -------------------------------------------------------------------------
+    // To store the data in a Google Sheet, deploy apps-script/Code.gs as a
+    // Web App (step-by-step instructions are inside that file), then paste
+    // the Web App URL below. When set, the Sheet is the source of truth:
+    // the dashboard reads from it on load and saves every Add Entry /
+    // Mark Paid change back into the Sheet.
+    const SHEETS_WEB_APP_URL = ''; // e.g. 'https://script.google.com/macros/s/AKfy.../exec'
+    // =========================================================================
+
+
+    // Live, server-backed dataset (populated on load).
+    let procurementData = [];
+
+    // ---- Browser-only CSV import (parsed locally, never uploaded) ----
+    const LS_IMPORTED_CSV = 'pv_imported_csv_records';
+    const LS_IMPORTED_CSV_NAME = 'pv_imported_csv_name';
+    const IMPORT_CSV_MAX_BYTES = 10 * 1024 * 1024;
+    const IMPORT_CSV_MAX_ROWS = 50000;
+    let importedCsvActive = false;
+    let importedCsvName = '';
+
+
+
+    // ---- Data loading / persistence (real data source) ----
+
+    function normalizeRecords(arr) {
+      const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
+      return list.map((r, i) => {
+        const rec = {
+          id: r.id != null ? r.id : Date.now() + i,
+          date: String(r.date || ''),
+          supplier: String(r.supplier || ''),
+          item: String(r.item || ''),
+          amount: parseFloat(r.amount) || 0,
+          po: String(r.po || ''),
+          voucher: r.voucher != null ? String(r.voucher) : '',
+          department: String(r.department || ''),
+          deliveryDate: String(r.deliveryDate || '')
+        };
+        // Preserve any extra columns (e.g. DEPARTMENT, ACCOUNT CODE, DELIVERY
+        // DATE read from a connected Google Sheet) so saves don't lose them.
+        Object.keys(r).forEach(k => {
+          if (!(k in rec)) rec[k] = r[k];
+        });
+        if (r.isSummary) rec.isSummary = true;
+        return rec;
+      });
+    }
+
+    /* === CSV IMPORT (pure parser, node-testable) START === */
+    // Native CSV parser: BOM, quoted commas, "" escaped quotes, embedded
+    // newlines. Returns raw string rows (header row first) for
+    // sheetRowsToRecords() to map — cells stay inert text here.
+    function parseCsvRows(text) {
+      let t = String(text ?? '');
+      if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      const rows = [];
+      let row = [], field = '', inQuotes = false;
+      for (let i = 0; i < t.length; i++) {
+        const ch = t[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (t[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+          } else field += ch;
+        } else if (ch === '"' && field === '') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(field); field = '';
+        } else if (ch === '\r' || ch === '\n') {
+          if (ch === '\r' && t[i + 1] === '\n') i++;
+          row.push(field); field = ''; rows.push(row); row = [];
+        } else field += ch;
+      }
+      if (inQuotes) throw new Error('CSV has an unclosed quote (") — the file may be truncated or malformed.');
+      if (field !== '' || row.length) { row.push(field); rows.push(row); }
+      const nonEmpty = rows.filter(r => r.some(c => String(c).trim() !== ''));
+      const truncated = nonEmpty.length - 1 > IMPORT_CSV_MAX_ROWS;
+      return { rows: nonEmpty.slice(0, 1 + IMPORT_CSV_MAX_ROWS), truncated };
+    }
+    // Formula-injection guard for exported CSVs opened in Excel/Sheets.
+    function neutralizeCsvCell(v) {
+      const s = String(v ?? '');
+      return /^[=+\-@\t\r]/.test(s) || /^\s*[=+\-@]/.test(s) ? "'" + s : s;
+    }
+    /* === CSV IMPORT (pure parser, node-testable) END === */
+
+    function saveImportedCsvCache() {
+      try {
+        const text = JSON.stringify(procurementData);
+        if (text.length < 4000000) {
+          localStorage.setItem(LS_IMPORTED_CSV, text);
+          localStorage.setItem(LS_IMPORTED_CSV_NAME, importedCsvName);
+          return true;
+        }
+      } catch (e) { /* storage unavailable/full — keep session-only data */ }
+      return false;
+    }
+    function loadImportedCsvCache() {
+      try {
+        const recs = JSON.parse(localStorage.getItem(LS_IMPORTED_CSV) || 'null');
+        if (Array.isArray(recs) && recs.length)
+          return { records: recs, name: localStorage.getItem(LS_IMPORTED_CSV_NAME) || 'CSV file' };
+      } catch (e) { /* ignore corrupt cache */ }
+      return null;
+    }
+    // Import a CSV chosen by the user: parsed locally in this tab (no
+    // network call), mapped with the same sheetRowsToRecords() used for
+    // Google Sheets, rendered through the existing escapeHtml() paths,
+    // and cached in this browser only. Throws Error with a user-facing
+    // message on any problem; previous data is left untouched.
+    async function importCsvFile(file) {
+      if (file.size > IMPORT_CSV_MAX_BYTES)
+        throw new Error(`That CSV is ${(file.size / 1024 / 1024).toFixed(1)} MB — browser import is limited to 10 MB so the tab stays responsive.`);
+      const parsed = parseCsvRows(await file.text());
+      if (!parsed.rows.length)
+        throw new Error('That CSV is empty — the first row should contain headers (date, supplier, item, amount, …).');
+      const mapped = sheetRowsToRecords(parsed.rows);
+      if (!mapped.length)
+        throw new Error('No matching records found — headers should include date, supplier, item and amount (see google-sheet-example.csv). Nothing was imported.');
+      procurementData = normalizeRecords(mapped);
+      importedCsvActive = true;
+      importedCsvName = file.name;
+      lastSyncedAt = new Date();
+      const saved = saveImportedCsvCache();
+      setDataSourceState('csv', file.name);
+      populateFilters();
+      renderDashboard();
+      const n = dataRecordsOnly().length;
+      showToast(`Imported ${n} record(s) from ${file.name} — parsed in your browser only` +
+        (parsed.truncated ? ` (first ${IMPORT_CSV_MAX_ROWS} rows)` : '') +
+        (saved ? '' : ' (not saved in browser storage — too large)'));
+    }
+
+    // ---- Data source banner: always tells the user what was loaded ----
+    function setDataSourceState(state, detail) {
+      const banner = document.getElementById('dataSourceBanner');
+      const box = document.getElementById('dataSourceBox');
+      const icon = document.getElementById('dataSourceIcon');
+      const text = document.getElementById('dataSourceText');
+      if (!banner || !box) return;
+      const all = dataRecordsOnly();
+      const n = all.length;
+      const total = all.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const time = lastSyncedAt ? (' · synced ' + lastSyncedAt.toLocaleTimeString()) : '';
+      const tab = lastSheetTab ? (' · tab “' + lastSheetTab + '”') : '';
+      const styles = {
+        sheet:  { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '✅',
+                  text: 'Loaded from Google Sheet' + (localStorage.getItem(LS_GOOGLE_SHEET_NAME) ? ' “' + localStorage.getItem(LS_GOOGLE_SHEET_NAME) + '”' : '') + tab + ' · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+        local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
+                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+        csv:    { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '🔒',
+                  text: 'Loaded from CSV file “' + (detail || importedCsvName || 'CSV') + '” (browser only, not uploaded) · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+        empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
+                  text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right) or import a CSV file with “Import CSV”.' },
+        error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
+                  text: 'Google Sheet load failed' + (detail ? ' (' + detail + ')' : '') + '. Showing previously loaded data — click Refresh to retry.' }
+      };
+      const s = styles[state] || styles.empty;
+      box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
+      icon.textContent = s.icon;
+      text.textContent = s.text;
+      banner.classList.remove('hidden');
+    }
+
+    // Load the dataset. Priority: Google Sheet (if connected) -> Apps Script
+    // web app (if configured) -> local API (server.py). No source -> empty state
+    // (the dashboard ships with NO sample data).
+    async function loadData() {
+      if (isGoogleConnected()) {
+        try {
+          const { title, records } = await readGoogleSheet();
+          lastSheetTab = title || null;
+          procurementData = normalizeRecords(records);
+          importedCsvActive = false;
+          lastSyncedAt = new Date();
+          setDataSourceState('sheet');
+          return;
+        } catch (e) {
+          // Never silently swap a connected user's Sheet for sample data.
+          console.warn('Google Sheet load failed:', e);
+          setDataSourceState('error', (e && e.message) || 'unknown error');
+          if (procurementData.length === 0) showToast('Google Sheet load failed — click Refresh to retry');
+          return;
+        }
+      }
+      // Browser-imported CSV cache (only when no Google Sheet is connected):
+      // reloads the CSV the user imported in this browser, offline.
+      const cachedCsv = loadImportedCsvCache();
+      if (cachedCsv) {
+        procurementData = normalizeRecords(cachedCsv.records);
+        importedCsvActive = true;
+        importedCsvName = cachedCsv.name;
+        lastSyncedAt = new Date();
+        setDataSourceState('csv', cachedCsv.name);
+        return;
+      }
+      importedCsvActive = false;
+      let loaded = false;
+      if (SHEETS_WEB_APP_URL) {
+        try {
+          const res = await fetch(SHEETS_WEB_APP_URL, { cache: 'no-store' });
+          if (res.ok) {
+            procurementData = normalizeRecords(await res.json());
+            loaded = true;
+          }
+        } catch (e) {
+          console.warn('Apps Script source unavailable:', e);
+        }
+      }
+      if (!loaded) {
+        try {
+          const res = await fetch('/api/procurement', { cache: 'no-store' });
+          if (res.ok) {
+            procurementData = normalizeRecords(await res.json());
+            loaded = true;
+          }
+        } catch (e) {
+          console.warn('No local API present:', e);
+        }
+      }
+      if (loaded && procurementData.length > 0) {
+        lastSyncedAt = new Date();
+        setDataSourceState('local');
+      } else {
+        procurementData = []; // no sample data — start empty until a source is connected
+        setDataSourceState('empty');
+      }
+    }
+
+    // ---- Google Drive: OAuth sign-in + Drive Picker + Sheets REST API ----
+
+    const GOOGLE_CLIENT_ID = ''; // optional: hardcode your OAuth Client ID here
+    const LS_GOOGLE_CLIENT_ID = 'pv_google_client_id';
+    const LS_GOOGLE_SHEET_ID = 'pv_google_sheet_id';
+    const LS_GOOGLE_SHEET_NAME = 'pv_google_sheet_name';
+    const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
+    const SHEET_HEADERS = ['id', 'date', 'supplier', 'item', 'amount', 'po', 'voucher'];
+
+    let googleToken = null;
+    let googleTokenExpiry = 0;
+    let googleTokenClient = null;
+
+    function googleClientId() {
+      return GOOGLE_CLIENT_ID || localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
+    }
+
+    function googleSheetId() {
+      return localStorage.getItem(LS_GOOGLE_SHEET_ID) || '';
+    }
+
+    function isGoogleConnected() {
+      return !!(googleSheetId() && googleClientId());
+    }
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-src="' + src + '"]');
+        if (existing) { resolve(); return; }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.setAttribute('data-src', src);
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    // Sign in (or silently refresh) and get an OAuth access token.
+    function requestGoogleToken(prompt) {
+      return loadScriptOnce('https://accounts.google.com/gsi/client').then(() => new Promise((resolve, reject) => {
+        if (!googleTokenClient) {
+          googleTokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: googleClientId(),
+            scope: GOOGLE_SCOPES,
+            callback: (resp) => {
+              if (resp && resp.error) { reject(new Error(resp.error)); return; }
+              googleToken = resp.access_token;
+              googleTokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
+              resolve(googleToken);
+            },
+            error_callback: (err) => reject(new Error((err && err.type) || 'oauth_error'))
+          });
+        }
+        googleTokenClient.requestAccessToken({ prompt: prompt || '' });
+      }));
+    }
+
+    async function getGoogleToken(forcePrompt) {
+      if (!forcePrompt && googleToken && Date.now() < googleTokenExpiry) return googleToken;
+      return requestGoogleToken(forcePrompt);
+    }
+
+    // Thin wrapper over the Sheets v4 REST API with the user's OAuth token.
+    async function sheetsApi(method, pathSuffix, body) {
+      const token = await getGoogleToken();
+      const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + pathSuffix, {
+        method: method,
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.status === 401) { googleToken = null; throw new Error('Google token expired — please retry'); }
+      if (!res.ok) throw new Error('Sheets API ' + res.status + ': ' + (await res.text()).slice(0, 300));
+      return res.json();
+    }
+
+    // Canonical alias map: any of these header names (case, spaces and
+    // punctuation ignored) map to the dashboard's canonical fields, so sheets
+    // using TOTAL / PO NUMBER / VOUCHER NUMBER etc. work out of the box.
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id',
+      date: 'date', entrydate: 'date',
+      supplier: 'supplier', suppliername: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      department: 'department', dept: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
+      po: 'po', ponumber: 'po', pono: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+    };
+
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // Convert a cell that may be a Google-serial date number or a locale date
+    // string (e.g. 28/12/2026) into ISO yyyy-MM-dd. Ambiguous day/month values
+    // are treated day-first (Malaysian convention).
+    // ---- dd/mm/yyyy date pickers (Day / Month / Year selects) ----
+    // Year dropdown is a rolling window: 5 years back + 5 years ahead of the
+    // current year. Options are rebuilt every time a modal opens, so the
+    // window automatically adds/removes years as time passes.
+    function buildDateSelects(prefix) {
+      const dd = document.getElementById(prefix + 'Dd');
+      const mm = document.getElementById(prefix + 'Mm');
+      const yy = document.getElementById(prefix + 'Yy');
+      if (!dd || !mm || !yy) return;
+      const y = new Date().getFullYear();
+      const years = [];
+      for (let v = y - 5; v <= y + 5; v++) years.push(String(v));
+      yy.innerHTML = '<option value="">Year</option>' + years.map(v => `<option value="${v}">${v}</option>`).join('');
+      const MONTHS = [['01','Jan'],['02','Feb'],['03','Mar'],['04','Apr'],['05','May'],['06','Jun'],['07','Jul'],['08','Aug'],['09','Sep'],['10','Oct'],['11','Nov'],['12','Dec']];
+      mm.innerHTML = '<option value="">Month</option>' + MONTHS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+      dd.innerHTML = '<option value="">Day</option>' + Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(v => `<option value="${v}">${parseInt(v, 10)}</option>`).join('');
+    }
+
+    function fillDateSelects(prefix, iso) {
+      buildDateSelects(prefix);
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const yy = document.getElementById(prefix + 'Yy');
+      if (m && !Array.from(yy.options).some(o => o.value === m[1])) {
+        // Record's year falls outside the 5-back/5-ahead window; keep it editable.
+        yy.insertAdjacentHTML('afterbegin', `<option value="${m[1]}">${m[1]}</option>`);
+      }
+      document.getElementById(prefix + 'Dd').value = m ? String(parseInt(m[3], 10)).padStart(2, '0') : '';
+      document.getElementById(prefix + 'Mm').value = m ? m[2] : '';
+      yy.value = m ? m[1] : '';
+    }
+
+    function readDateSelects(prefix) {
+      const d = document.getElementById(prefix + 'Dd').value;
+      const m = document.getElementById(prefix + 'Mm').value;
+      const y = document.getElementById(prefix + 'Yy').value;
+      if (!d && !m && !y) return { iso: '' };                 // fully empty -> stays empty
+      if (d && m && y) return { iso: y + '-' + m + '-' + d }; // complete -> ISO
+      return { iso: null };                                   // partially picked -> error
+    }
+
+    function toIsoDate(v) {
+      if (v == null || v === '') return '';
+      if (typeof v === 'number' && isFinite(v)) {
+        const d = new Date(Math.round((v - 25569) * 86400000)); // Sheets serial -> epoch
+        return d.toISOString().slice(0, 10);
+      }
+      const s = String(v).trim();
+      let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+      if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+      // Tolerate spaces around separators ("dd/ mm/ yyyy"), dots and dashes.
+      m = s.replace(/\s+/g, '').match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (m) {
+        let a = parseInt(m[1], 10), b = parseInt(m[2], 10), y = parseInt(m[3], 10);
+        if (y < 100) y += 2000;
+        let day = a, month = b;
+        if (a <= 12 && b > 12) { month = a; day = b; } // month-first (e.g. 12/28/2026)
+        return y + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      }
+      return s;
+    }
+
+    // Display dates as dd/mm/yyyy (Malaysian convention). Non-ISO values are
+    // shown unchanged.
+    function formatDateDisplay(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+    }
+
+    // Parse an amount cell that may be a number or formatted text ("1,450.00").
+    function parseAmount(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    // Turn sheet rows (header row + data) into dashboard records. Headers are
+    // matched via HEADER_ALIASES; columns with no dashboard equivalent
+    // (DEPARTMENT, ACCOUNT CODE, DELIVERY DATE, ...) are kept verbatim on the
+    // record so they are written back untouched when the dashboard saves.
+    function sheetRowsToRecords(rows) {
+      if (!rows.length) return [];
+      const headerRow = rows[0];
+      const canonIdx = {}; // canonical field -> column index
+      const extraCols = []; // { index, name }
+      headerRow.forEach((h, idx) => {
+        const key = HEADER_ALIASES[normHeader(h)];
+        if (key) {
+          if (canonIdx[key] == null) canonIdx[key] = idx;
+        } else if (String(h == null ? '' : h).trim() !== '') {
+          extraCols.push({ index: idx, name: String(h) });
+        }
+      });
+      if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return []; // not our layout
+      const out = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
+        const get = j => (j != null && j >= 0 && r[j] != null) ? r[j] : '';
+        const rec = {
+          id: String(get(canonIdx.id)).trim() === '' ? i : get(canonIdx.id),
+          date: toIsoDate(get(canonIdx.date)),
+          supplier: String(get(canonIdx.supplier)).trim(),
+          item: String(get(canonIdx.item)).trim(),
+          department: String(get(canonIdx.department)).trim(),
+          amount: parseAmount(get(canonIdx.amount)),
+          po: String(get(canonIdx.po)).trim(),
+          voucher: String(get(canonIdx.voucher)).trim(),
+          deliveryDate: toIsoDate(get(canonIdx.deliveryDate))
+        };
+        extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
+        // Summary rows (GRAND TOTAL / TOTAL / JUMLAH / SUBTOTAL) are kept so
+        // they are written back to the sheet untouched, but flagged so they
+        // are excluded from every KPI, chart, table and total. The label may
+        // sit in any column; such rows never carry a real date or PO.
+        // A row only counts as a grand-total/summary row when it has NO real
+        // transaction content: no supplier, no item, no PO, no date — some
+        // cell is just the word TOTAL/JUMLAH/SUM. Real records (even with an
+        // empty date/PO, or a DEPARTMENT named "TOTAL") are always kept.
+        const isLabelCell = (v) => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(v == null ? '' : v).trim());
+        const labelHit = r.some(isLabelCell);
+        const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+        const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
+        const noItem = rec.item === '' || isLabelCell(rec.item);
+        if (labelHit && rec.po === '' && !hasRealDate && noSupplier && noItem) rec.isSummary = true;
+        out.push(rec);
+      }
+      return out;
+    }
+
+    // Read every record from the selected Google Sheet (first tab). Dates are
+    // requested as formatted strings so they round-trip cleanly.
+    async function readGoogleSheet() {
+      const id = googleSheetId();
+      if (!id) throw new Error('No Google Sheet selected');
+      const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
+      const title = meta.sheets[0].properties.title;
+      const data = await sheetsApi('GET', id + '/values/' + encodeURIComponent(title) + '!A1:Z10000?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
+      return { title: title, records: sheetRowsToRecords(data.values || []) };
+    }
+
+    // Replace the content of the selected Google Sheet's first tab while
+    // keeping the sheet's own header row — its names, column order, formatting
+    // and any extra columns (DEPARTMENT, ACCOUNT CODE, DELIVERY DATE, ...) —
+    // so nothing is lost when the dashboard saves.
+    async function writeGoogleSheet(records) {
+      const id = googleSheetId();
+      if (!id) throw new Error('No Google Sheet selected');
+      const meta = await sheetsApi('GET', id + '?fields=sheets.properties.title');
+      const title = meta.sheets[0].properties.title;
+      const range = encodeURIComponent(title);
+      // Discover the existing header row so the column layout is preserved.
+      let headers = SHEET_HEADERS.slice();
+      try {
+        const cur = await sheetsApi('GET', id + '/values/' + range + '!A1:ZZ1');
+        if (cur.values && cur.values[0]) {
+          const row = cur.values[0].map(h => (h == null ? '' : String(h)));
+          while (row.length && row[row.length - 1].trim() === '') row.pop();
+          if (row.length && row.some(h => h.trim() !== '')) headers = row;
+        }
+      } catch (e) { /* empty sheet — fall back to canonical headers */ }
+      const rows = [headers].concat(records.map(r => headers.map(h => {
+        const canon = HEADER_ALIASES[normHeader(h)];
+        if (canon === 'id') return r.id != null ? r.id : '';
+        if (canon === 'date') return r.date || '';
+        if (canon === 'supplier') return r.supplier || '';
+        if (canon === 'item') return r.item || '';
+        if (canon === 'amount') return Number(r.amount) || 0;
+        if (canon === 'department') return r.department || '';
+        if (canon === 'deliveryDate') return r.deliveryDate || '';
+        if (canon === 'po') return r.po || '';
+        if (canon === 'voucher') return r.voucher || '';
+        const v = r[h]; // preserved extra column (DEPARTMENT, ACCOUNT CODE, ...)
+        return v != null ? v : '';
+      })));
+      await sheetsApi('POST', id + '/values/' + range + '!A1:Z100000:clear', {});
+      await sheetsApi('PUT', id + '/values/' + range + '!A1?valueInputOption=USER_ENTERED', { values: rows });
+    }
+
+    // Open the Google Picker so the user can choose a spreadsheet from Drive.
+    async function openGooglePicker() {
+      const token = await getGoogleToken();
+      await loadScriptOnce('https://apis.google.com/js/api.js');
+      await new Promise((resolve) => gapi.load('picker', resolve));
+      return new Promise((resolve) => {
+        const picker = new google.picker.PickerBuilder()
+          .addView(google.picker.ViewId.SPREADSHEETS)
+          .setOAuthToken(token)
+          .setCallback((data) => {
+            if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
+              resolve({ id: data.docs[0].id, name: data.docs[0].name });
+            } else if (data.action === google.picker.Action.CANCEL) {
+              resolve(null);
+            }
+          })
+          .setOrigin(window.location.origin)
+          .build();
+        picker.setVisible(true);
+      });
+    }
+
+    // Persist the dataset. When a Google Sheet is connected (or SHEETS_WEB_APP_URL
+    // is set), that Sheet is the source of truth; otherwise data is written to
+    // data/procurement.json via the local API (server.py). In-memory state
+    // always updates either way.
+    async function persistData() {
+      if (importedCsvActive) {
+        // Imported-CSV data lives only in this browser — never write it
+        // to a connected Google Sheet unless the user explicitly uses
+        // "Push current data to sheet" in the Drive modal.
+        showToast(saveImportedCsvCache()
+          ? 'Saved in this browser (imported CSV)'
+          : 'Kept for this session only (too large for browser storage)');
+        return;
+      }
+      if (isGoogleConnected()) {
+        try {
+          await writeGoogleSheet(procurementData);
+          showToast('Saved to Google Sheet');
+        } catch (e) {
+          console.warn('Google Sheet save failed; retrying with fresh sign-in:', e);
+          googleToken = null;
+          try {
+            await writeGoogleSheet(procurementData);
+            showToast('Saved to Google Sheet');
+          } catch (e2) {
+            console.warn('Google Sheet save failed:', e2);
+            showToast('Google Sheet save failed — see console');
+          }
+        }
+        return;
+      }
+      if (SHEETS_WEB_APP_URL) {
+        try {
+          const res = await fetch(SHEETS_WEB_APP_URL, {
+            method: 'POST',
+            // text/plain avoids a CORS preflight (Apps Script cannot answer
+            // OPTIONS requests); the script parses the raw body as JSON.
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ records: procurementData })
+          });
+          if (res.ok) showToast('Saved to Google Sheet');
+          else showToast('Google Sheet save failed — see console');
+          return;
+        } catch (e) {
+          console.warn('Persist to Google Sheet failed:', e);
+          showToast('Google Sheet save failed — see console');
+          return;
+        }
+      }
+      try {
+        const res = await fetch('/api/procurement', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(procurementData)
+        });
+        if (res.ok) showToast('Saved to live data file');
+      } catch (e) {
+        console.warn('Persist skipped (no API present):', e);
+      }
+    }
+
+    function updateGoogleButton() {
+      const label = document.getElementById('googleDriveBtnLabel');
+      if (!label) return;
+      if (isGoogleConnected()) {
+        const name = localStorage.getItem(LS_GOOGLE_SHEET_NAME) || 'Google Sheet';
+        label.textContent = 'Drive: ' + (name.length > 18 ? name.slice(0, 17) + '…' : name);
+      } else {
+        label.textContent = 'Connect Google Drive';
+      }
+    }
+
+    function openGoogleModal() {
+      const modal = document.getElementById('googleDriveModal');
+      const connected = isGoogleConnected();
+      document.getElementById('gdClientIdInput').value = localStorage.getItem(LS_GOOGLE_CLIENT_ID) || '';
+      document.getElementById('gdConnectedBox').classList.toggle('hidden', !connected);
+      document.getElementById('gdSheetName').textContent = localStorage.getItem(LS_GOOGLE_SHEET_NAME) || '—';
+      document.getElementById('gdSheetId').textContent = googleSheetId() || '—';
+      document.getElementById('gdConnectBtn').textContent = connected ? 'Change sheet…' : 'Sign in with Google & choose sheet';
+      document.getElementById('gdPushBtn').classList.toggle('hidden', !connected);
+      document.getElementById('gdDisconnectBtn').classList.toggle('hidden', !connected);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeGoogleModal() {
+      const modal = document.getElementById('googleDriveModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Sign in with Google, open the Drive picker, load the chosen Sheet.
+    async function connectGoogleFlow() {
+      if (!GOOGLE_CLIENT_ID) {
+        const v = document.getElementById('gdClientIdInput').value.trim();
+        if (!v) {
+          showToast('Enter your Google OAuth Client ID first');
+          document.getElementById('gdClientIdInput').focus();
+          return;
+        }
+        localStorage.setItem(LS_GOOGLE_CLIENT_ID, v);
+      }
+      closeGoogleModal();
+      try {
+        await getGoogleToken('select_account'); // sign-in popup with Google's account chooser, so you can pick (or switch to) any account
+        const picked = await openGooglePicker();
+        if (!picked) return;
+        localStorage.setItem(LS_GOOGLE_SHEET_ID, picked.id);
+        localStorage.setItem(LS_GOOGLE_SHEET_NAME, picked.name || 'Google Sheet');
+        await loadData(); // reads the chosen sheet and sets the source banner
+        populateFilters();
+        renderDashboard();
+        updateGoogleButton();
+        if (procurementData.length === 0) showToast('Connected — sheet is empty. Use "Push current data to sheet" to initialize it');
+        else showToast('Connected: ' + (picked.name || 'Google Sheet'));
+      } catch (e) {
+        console.warn('Google Drive connect failed:', e);
+        showToast('Google connection failed — see console');
+      }
+    }
+
+    async function pushToGoogleSheet() {
+      try {
+        closeGoogleModal();
+        await writeGoogleSheet(procurementData);
+        showToast('Pushed ' + procurementData.length + ' records to Google Sheet');
+      } catch (e) {
+        console.warn('Google Sheet push failed:', e);
+        showToast('Push failed — see console');
+      }
+    }
+
+    async function disconnectGoogle() {
+      const t = googleToken;
+      try {
+        if (t && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(t, () => {});
+      } catch (e) { /* ignore */ }
+      googleToken = null;
+      localStorage.removeItem(LS_GOOGLE_SHEET_ID);
+      localStorage.removeItem(LS_GOOGLE_SHEET_NAME);
+      updateGoogleButton();
+      closeGoogleModal();
+      showToast('Disconnected from Google Drive');
+      await loadData(); // back to the empty/local source, banner updated
+      populateFilters();
+      renderDashboard();
+    }
+
+    // ---- Edit / Delete transactions ----
+
+    let activeEditId = null;
+    let pendingDeleteId = null;
+
+    function openEditModal(id) {
+      const row = procurementData.find(r => String(r.id) === String(id));
+      if (!row) return;
+      activeEditId = id;
+      document.getElementById('editIdLabel').textContent = '#' + String(row.id);
+      fillDateSelects('editDate', row.date || '');
+      document.getElementById('editSupplier').value = row.supplier || '';
+      document.getElementById('editItem').value = row.item || '';
+      document.getElementById('editDepartment').value = row.department || '';
+      document.getElementById('editAmount').value = row.amount != null ? row.amount : '';
+      document.getElementById('editPo').value = row.po || '';
+      document.getElementById('editVoucher').value = row.voucher || '';
+      fillDateSelects('editDeliveryDate', row.deliveryDate || '');
+      const modal = document.getElementById('editEntryModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editEntryModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeEditId = null;
+    }
+
+    function openDeleteConfirm(id) {
+      const row = procurementData.find(r => String(r.id) === String(id));
+      if (!row) return;
+      pendingDeleteId = id;
+      document.getElementById('deleteConfirmText').textContent = '#' + String(row.id) + ' — ' + (row.supplier || '') + (row.item ? ' · ' + row.item : '') + ' (' + formatRM(row.amount) + ')';
+      const modal = document.getElementById('deleteConfirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteConfirm() {
+      const modal = document.getElementById('deleteConfirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingDeleteId = null;
+    }
+
+    document.getElementById('transactionsBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tx-action]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      if (btn.dataset.txAction === 'edit') openEditModal(id);
+      else if (btn.dataset.txAction === 'delete') openDeleteConfirm(id);
+    });
+
+    document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
+    document.getElementById('cancelEditModalBtn').addEventListener('click', closeEditModal);
+    document.getElementById('editEntryForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const row = procurementData.find(r => String(r.id) === String(activeEditId));
+      if (!row) { closeEditModal(); return; }
+      const datePart = readDateSelects('editDate');
+      const delPart = readDateSelects('editDeliveryDate');
+      if (datePart.iso === null || delPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
+      row.date = datePart.iso;
+      row.deliveryDate = delPart.iso;
+      row.supplier = document.getElementById('editSupplier').value.trim();
+      row.item = document.getElementById('editItem').value.trim();
+      row.department = document.getElementById('editDepartment').value.trim();
+      row.amount = parseFloat(document.getElementById('editAmount').value) || 0;
+      row.po = document.getElementById('editPo').value.trim();
+      row.voucher = document.getElementById('editVoucher').value.trim();
+      closeEditModal();
+      persistData();
+      populateFilters();
+      renderDashboard();
+      showToast('Updated record #' + String(row.id));
+    });
+
+    document.getElementById('closeDeleteModalBtn').addEventListener('click', closeDeleteConfirm);
+    document.getElementById('cancelDeleteModalBtn').addEventListener('click', closeDeleteConfirm);
+    document.getElementById('deleteConfirmBtn').addEventListener('click', () => {
+      if (pendingDeleteId == null) { closeDeleteConfirm(); return; }
+      const idLabel = '#' + String(pendingDeleteId);
+      procurementData = procurementData.filter(r => String(r.id) !== String(pendingDeleteId));
+      closeDeleteConfirm();
+      persistData();
+      populateFilters();
+      renderDashboard();
+      showToast('Deleted record ' + idLabel);
+    });
+
+    // ---- Data refresh (manual button + auto-sync) ----
+
+    let lastSyncedAt = null;
+    let lastSheetTab = null;
+
+    function dataRecordsOnly() {
+      return procurementData.filter(r => !r.isSummary);
+    }
+
+    function anyModalOpen() {
+      return ['addEntryModal', 'googleDriveModal', 'editEntryModal', 'deleteConfirmModal'].some(id => {
+        const m = document.getElementById(id);
+        return m && !m.classList.contains('hidden');
+      });
+    }
+
+    function updateSyncStatus() {
+      const btn = document.getElementById('refreshDataBtn');
+      if (btn && lastSyncedAt) {
+        btn.title = 'Re-read data from the connected source. Last synced ' + lastSyncedAt.toLocaleTimeString();
+      }
+    }
+
+    // Re-read the current data source (Google Sheet when connected, otherwise
+    // the local API / JSON) and re-render. Existing filter selections and the
+    // active status pill survive: populateFilters() preserves them.
+    async function refreshData(silent) {
+      try {
+        await loadData();
+        populateFilters();
+        renderDashboard();
+        lastSyncedAt = new Date();
+        updateSyncStatus();
+        if (!silent) {
+          showToast(isGoogleConnected() ? 'Refreshed from Google Sheet' : 'Data refreshed');
+        }
+      } catch (e) {
+        console.warn('Refresh failed:', e);
+        if (!silent) showToast('Refresh failed — see console');
+      }
+    }
+
+    // Auto-sync: when a Google Sheet is connected, re-read it every 60s while
+    // the tab is visible and no dialog is open, so manual edits made directly
+    // in Google Sheets show up on their own.
+    setInterval(() => {
+      if (!isGoogleConnected()) return;
+      if (document.visibilityState !== 'visible') return;
+      if (anyModalOpen()) return;
+      refreshData(true);
+    }, 60000);
+
+
+
+    // App State
+
+    let sortState = { key: 'id', dir: 'asc' }; // sheet row order
+
+    let monthlyTrendChart = null;
+
+    let supplierBarChart = null;
+
+
+
+    // Helpers
+
+    const getMonthYear = (dateStr) => dateStr.slice(0, 7); // YYYY-MM
+
+    // Department matching key: trims, collapses inner spaces, ignores case —
+    // so "IT", "it " and "IT  " are one department everywhere.
+    const normDeptKey = (s) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toUpperCase();
+
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+
+
+    const showToast = (msg) => {
+
+      const toast = document.getElementById('toast');
+
+      document.getElementById('toastMessage').textContent = msg;
+
+      toast.classList.remove('hidden');
+
+      setTimeout(() => toast.classList.add('hidden'), 2800);
+
+    };
+
+
+
+    const escapeHtml = (str) => String(str)
+
+      .replace(/&/g, '&amp;')
+
+      .replace(/</g, '&lt;')
+
+      .replace(/>/g, '&gt;')
+
+      .replace(/"/g, '&quot;')
+
+      .replace(/'/g, '&#39;');
+
+
+
+    // Populate Dropdowns dynamically
+
+    function populateFilters() {
+
+      const monthSelect = document.getElementById('monthFilter');
+
+      const supplierSelect = document.getElementById('supplierFilter');
+
+      const prevMonth = monthSelect.value;
+
+      const prevSupplier = supplierSelect.value;
+
+
+
+      const departmentSelect = document.getElementById('departmentFilter');
+      const prevDepartment = departmentSelect.value;
+      const dataRecords = procurementData.filter(r => !r.isSummary);
+      const months = [...new Set(dataRecords.map(r => getMonthYear(r.date)))].sort();
+
+      const suppliers = [...new Set(dataRecords.map(r => r.supplier))].sort();
+
+      const deptMap = {};
+      dataRecords.forEach(r => {
+        const orig = String(r.department || '').trim().replace(/\s+/g, ' ');
+        if (!orig) return;
+        const key = normDeptKey(orig);
+        if (!deptMap[key]) deptMap[key] = orig;
+      });
+      const departments = Object.entries(deptMap).sort((a, b) => a[0].localeCompare(b[0]));
+
+
+
+      monthSelect.innerHTML = '<option value="ALL">All Months</option>' +
+
+        months.map(m => `<option value="${m}">${m}</option>`).join('');
+
+
+
+      supplierSelect.innerHTML = '<option value="ALL">All Suppliers</option>' +
+
+        suppliers.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
+
+
+      departmentSelect.innerHTML = '<option value="ALL">All Departments</option>' +
+        departments.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
+
+      if (months.includes(prevMonth)) monthSelect.value = prevMonth;
+
+      if (suppliers.includes(prevSupplier)) supplierSelect.value = prevSupplier;
+
+      if (departments.some(([key]) => key === prevDepartment)) departmentSelect.value = prevDepartment;
+
+    }
+
+
+
+    // Filter + Sort records
+
+    function getFilteredData() {
+
+      const monthVal = document.getElementById('monthFilter').value;
+
+      const supplierVal = document.getElementById('supplierFilter').value;
+
+      const deptVal = document.getElementById('departmentFilter').value;
+
+      const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
+
+
+
+      const filtered = procurementData.filter(row => {
+
+        if (row.isSummary) return false; // grand-total rows are not transactions
+
+        if (monthVal !== 'ALL' && getMonthYear(row.date) !== monthVal) return false;
+
+        if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
+
+        if (deptVal !== 'ALL' && normDeptKey(row.department) !== deptVal) return false;
+
+        if (searchVal) {
+
+          const hay = `${row.supplier} ${row.item} ${row.department || ''} ${row.po} ${row.voucher}`.toLowerCase();
+
+          if (!hay.includes(searchVal)) return false;
+
+        }
+
+        return true;
+
+      });
+
+
+
+      return filtered.sort((a, b) => {
+
+        let valA = a[sortState.key];
+
+        let valB = b[sortState.key];
+
+        if (sortState.key === 'amount') {
+
+          return sortState.dir === 'asc' ? valA - valB : valB - valA;
+
+        }
+
+        const numA = /^-?\d+(\.\d+)?$/.test(String(valA).trim()) ? parseFloat(valA) : null;
+
+        const numB = /^-?\d+(\.\d+)?$/.test(String(valB).trim()) ? parseFloat(valB) : null;
+
+        if (numA !== null && numB !== null) {
+
+          return sortState.dir === 'asc' ? numA - numB : numB - numA;
+
+        }
+
+        valA = String(valA || '').toLowerCase();
+
+        valB = String(valB || '').toLowerCase();
+
+        if (valA < valB) return sortState.dir === 'asc' ? -1 : 1;
+
+        if (valA > valB) return sortState.dir === 'asc' ? 1 : -1;
+
+        return 0;
+
+      });
+
+    }
+
+
+
+    // Update KPI Cards — Total Spend is the plain sum of the TOTAL column
+    // across every data row (summary rows excluded). The PO column is ignored
+    // for all sums, exactly as in the source Google Sheet.
+    function updateKPIs(rows) {
+
+      const totalSpend = rows.reduce((sum, r) => sum + r.amount, 0);
+
+      document.getElementById('kpiTotalSpend').textContent = formatRM(totalSpend);
+
+      document.getElementById('kpiTotalRecords').textContent = rows.length.toLocaleString('en-MY');
+
+    }
+
+
+
+    // Update Charts
+
+    // Compact amount label for bars: RM 812.5K / RM 1.2M
+    const compactRM = (v) => {
+      const n = Number(v) || 0;
+      if (n >= 1e6) return 'RM ' + (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1e3) return 'RM ' + Math.round(n / 1e3) + 'K';
+      return 'RM ' + n.toLocaleString('en-MY');
+    };
+
+    // Draws the amount inside each supplier bar (outside when the bar is short).
+    const barAmounts = {
+      id: 'barAmounts',
+      afterDatasetsDraw(chart) {
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data) return;
+        const values = chart.data.datasets[0].data;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.textBaseline = 'middle';
+        meta.data.forEach((bar, i) => {
+          if (!bar) return;
+          const label = compactRM(values[i]);
+          const inside = bar.width > ctx.measureText(label).width + 14;
+          ctx.fillStyle = inside ? '#FFFFFF' : '#334155';
+          ctx.textAlign = inside ? 'right' : 'left';
+          ctx.fillText(label, inside ? bar.x - 8 : bar.x + 8, bar.y);
+        });
+        ctx.restore();
+      }
+    };
+
+    // Mobile supplier list: rank, full (wrapping) name, share bar, amount.
+    function renderSupplierMobile(entries) {
+      const wrap = document.getElementById('supplierListMobile');
+      if (!wrap) return;
+      if (!entries.length) {
+        wrap.innerHTML = '<p class="py-6 text-center text-sm text-gray-400">No supplier data.</p>';
+        return;
+      }
+      const max = entries[0][1] || 1;
+      wrap.innerHTML = entries.map(([name, amount], i) => {
+        const pct = Math.max(2, Math.round((amount / max) * 100));
+        return `
+          <div class="flex items-center gap-3 py-2.5 border-b border-gray-100 last:border-b-0">
+
+            <span class="shrink-0 w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-xs font-bold flex items-center justify-center">${i + 1}</span>
+
+            <div class="min-w-0 flex-1">
+
+              <p class="text-sm font-medium text-slateNavy break-words leading-snug">${escapeHtml(name)}</p>
+
+              <div class="mt-1.5 h-1.5 w-full rounded-full bg-gray-100 overflow-hidden">
+
+                <div class="h-full rounded-full bg-brandTeal" style="width:${pct}%"></div>
+
+              </div>
+
+            </div>
+
+            <span class="shrink-0 text-sm font-semibold text-slateNavy whitespace-nowrap">${compactRM(amount)}</span>
+
+          </div>`;
+      }).join('');
+    }
+
+    function updateCharts(rows) {
+
+      // 1. Monthly Spend Trend
+
+      const monthMap = {};
+
+      rows.forEach(r => {
+
+        const m = getMonthYear(r.date);
+
+        monthMap[m] = (monthMap[m] || 0) + r.amount;
+
+      });
+
+      const monthLabels = Object.keys(monthMap).sort();
+
+      const monthValues = monthLabels.map(m => monthMap[m]);
+
+
+
+      if (monthlyTrendChart) monthlyTrendChart.destroy();
+
+      const ctxTrend = document.getElementById('monthlyTrendChart').getContext('2d');
+
+      monthlyTrendChart = new Chart(ctxTrend, {
+
+        type: 'line',
+
+        data: {
+
+          labels: monthLabels,
+
+          datasets: [{
+
+            label: 'Spend (RM)',
+
+            data: monthValues,
+
+            borderColor: '#0F766E',
+
+            backgroundColor: 'rgba(15, 118, 110, 0.14)',
+
+            borderWidth: 2.5,
+
+            pointBackgroundColor: '#0F766E',
+
+            pointBorderColor: '#FFFFFF',
+
+            pointBorderWidth: 2,
+
+            pointRadius: 4,
+
+            fill: true,
+
+            tension: 0.35
+
+          }]
+
+        },
+
+        options: {
+
+          responsive: true,
+
+          maintainAspectRatio: false,
+
+          plugins: {
+
+            legend: { display: false },
+
+            tooltip: {
+
+              callbacks: {
+
+                label: (ctx) => formatRM(ctx.parsed.y)
+
+              }
+
+            }
+
+          },
+
+          scales: {
+
+            y: {
+
+              beginAtZero: true,
+
+              grid: { color: '#F3F4F6' },
+
+              ticks: { callback: (v) => 'RM ' + v.toLocaleString() }
+
+            },
+
+            x: { grid: { display: false } }
+
+          }
+
+        }
+
+      });
+
+
+
+      // 2. Spend by Supplier (Horizontal Bar sorted descending)
+
+      const supplierMap = {};
+
+      rows.forEach(r => {
+
+        supplierMap[r.supplier] = (supplierMap[r.supplier] || 0) + r.amount;
+
+      });
+
+      const supplierEntries = Object.entries(supplierMap).sort((a, b) => b[1] - a[1]).slice(0, 10); // top 10 — full list on suppliers.html
+
+      const supplierLabels = supplierEntries.map(e => e[0]);
+
+      const supplierValues = supplierEntries.map(e => e[1]);
+
+
+
+      renderSupplierMobile(supplierEntries);
+
+      if (supplierBarChart) supplierBarChart.destroy();
+
+      const ctxSupplier = document.getElementById('supplierBarChart').getContext('2d');
+
+      supplierBarChart = new Chart(ctxSupplier, {
+
+        type: 'bar',
+
+        data: {
+
+          labels: supplierLabels,
+
+          datasets: [{
+
+            label: 'Spend (RM)',
+
+            data: supplierValues,
+
+            backgroundColor: (ctx) => {
+
+              const c = ctx.chart;
+
+              const g = c.ctx.createLinearGradient(0, 0, c.width, 0);
+
+              g.addColorStop(0, '#14B8A6');
+
+              g.addColorStop(1, '#0F766E');
+
+              return g;
+
+            },
+
+            hoverBackgroundColor: '#0F766E',
+
+            borderRadius: 8,
+
+            borderSkipped: false,
+
+            barThickness: 20
+
+          }]
+
+        },
+
+        options: {
+
+          indexAxis: 'y',
+
+          responsive: true,
+
+          maintainAspectRatio: false,
+
+          layout: { padding: { right: 56 } },
+
+          plugins: {
+
+            legend: { display: false },
+
+            tooltip: {
+
+              backgroundColor: '#1F2937',
+
+              padding: 10,
+
+              displayColors: false,
+
+              callbacks: {
+
+                label: (ctx) => formatRM(ctx.parsed.x)
+
+              }
+
+            }
+
+          },
+
+          scales: {
+
+            x: { display: false, beginAtZero: true },
+
+            y: {
+
+              grid: { display: false },
+
+              border: { display: false },
+
+              ticks: { color: '#374151', font: { size: 12, weight: '500' } }
+
+            }
+
+          }
+
+        },
+
+        plugins: [barAmounts]
+
+      });
+
+
+
+    }
+
+
+
+    // Update Transactions Table
+
+    const VISIBLE_ROWS = 25; // full list lives on transactions.html
+
+    function updateTable(rows) {
+
+      const tbody = document.getElementById('transactionsBody');
+
+      const visible = rows.slice(0, VISIBLE_ROWS);
+
+      document.getElementById('tableCountBadge').textContent = rows.length > VISIBLE_ROWS
+        ? `Showing ${VISIBLE_ROWS} of ${rows.length} records`
+        : `${rows.length} record${rows.length !== 1 ? 's' : ''}`;
+
+      document.getElementById('seeAllCount').textContent = rows.length.toLocaleString('en-MY');
+
+
+
+      if (rows.length === 0) {
+
+        tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-gray-400 text-sm">${procurementData.length === 0 ? 'No data loaded — click “Connect Google Drive” (top right) to load your Google Sheet.' : 'No procurement records match your current filters.'}</td></tr>`;
+
+        return;
+
+      }
+
+
+
+      tbody.innerHTML = visible.map(row => {
+
+        return `
+
+          <tr class="hover:bg-gray-50 transition">
+
+            <td data-label="ID" class="px-2.5 py-2.5 font-mono text-xs text-gray-500 break-words">${escapeHtml(String(row.id))}</td>
+
+            <td data-label="Actions" class="px-2.5 py-2.5 whitespace-nowrap">
+
+                          <div class="flex items-center gap-1.5">
+
+                            <button data-tx-action="edit" data-id="${escapeHtml(String(row.id))}" title="Edit record" class="p-1.5 rounded-md text-brandTeal hover:bg-teal-50 border border-teal-100 transition cursor-pointer">
+
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+
+                            </button>
+
+                            <button data-tx-action="delete" data-id="${escapeHtml(String(row.id))}" title="Delete record" class="p-1.5 rounded-md text-red-500 hover:bg-red-50 border border-red-100 transition cursor-pointer">
+
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+
+                            </button>
+
+                          </div>
+
+                        </td>
+
+            <td data-label="Date" class="px-2.5 py-2.5 text-gray-700 font-medium whitespace-nowrap">${escapeHtml(formatDateDisplay(row.date))}</td>
+
+            <td data-label="Supplier Name" class="px-2.5 py-2.5 font-medium text-slateNavy break-words">${escapeHtml(row.supplier)}</td>
+
+            <td data-label="Description Item" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.item)}</td>
+
+            <td data-label="Department" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.department || '')}</td>
+
+            <td data-label="Amount (RM)" class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(row.amount)}</td>
+
+            <td data-label="PO Number" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(row.po)}</td>
+
+            <td data-label="Voucher No." class="px-2.5 py-2.5 font-mono text-xs break-words ${row.voucher ? 'text-statusPaid font-semibold' : 'text-gray-400 italic'}">${row.voucher ? escapeHtml(row.voucher) : '—'}</td>
+
+            <td data-label="Delivery Date" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(row.deliveryDate))}</td>
+
+          </tr>
+
+        `;
+
+      }).join('');
+
+    }
+
+
+
+    // Master Render
+
+    function renderDashboard() {
+
+      const filtered = getFilteredData();
+
+      updateKPIs(filtered); // total = plain sum of the TOTAL column
+
+      updateCharts(filtered);
+
+      updateTable(filtered);
+
+    }
+
+
+
+
+
+    function openAddModal() {
+
+      const modal = document.getElementById('addEntryModal');
+
+      fillDateSelects('newDate', new Date().toISOString().slice(0, 10));
+
+      fillDateSelects('newDeliveryDate', '');
+
+      modal.classList.remove('hidden');
+
+      modal.classList.add('flex');
+
+    }
+
+
+
+    function closeAddModal() {
+
+      const modal = document.getElementById('addEntryModal');
+
+      modal.classList.add('hidden');
+
+      modal.classList.remove('flex');
+
+      document.getElementById('addEntryForm').reset();
+
+    }
+
+
+
+    // Export Filtered Data to CSV
+
+    function exportToCsv() {
+
+      const rows = getFilteredData();
+
+      const headers = ['ID', 'Date', 'Supplier Name', 'Description Item', 'Department', 'Amount (RM)', 'PO Number', 'Voucher Number', 'Delivery Date'];
+
+      // Quote every cell that needs it and neutralize spreadsheet
+      // formulas (leading = + - @) in text fields, so an exported file
+      // can't execute anything when opened in Excel/Sheets. Numeric
+      // fields (id/amount) are written plain.
+      const escCell = (v, isText) => {
+        let s = v == null ? '' : String(v);
+        if (isText) s = neutralizeCsvCell(s);
+        return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+
+      const csvLines = [
+
+        headers.map(h => escCell(h, true)).join(','),
+
+        ...rows.map(r => [
+
+          escCell(r.id, false),
+
+          escCell(r.date, true),
+
+          escCell(r.supplier, true),
+
+          escCell(r.item, true),
+
+          escCell(r.department || '', true),
+
+          (Number(r.amount) || 0).toFixed(2),
+
+          escCell(r.po, true),
+
+          escCell(r.voucher || '', true),
+
+          escCell(r.deliveryDate || '', true)
+
+        ].join(','))
+
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+
+      a.href = url;
+
+      a.download = `procurement_spend_export_${new Date().toISOString().slice(0, 10)}.csv`;
+
+      document.body.appendChild(a);
+
+      a.click();
+
+      document.body.removeChild(a);
+
+      URL.revokeObjectURL(url);
+
+      showToast('CSV exported successfully!');
+
+    }
+
+
+
+    // Event Listeners
+
+    document.getElementById('monthFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('departmentFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('supplierFilter').addEventListener('change', renderDashboard);
+
+    document.getElementById('searchInput').addEventListener('input', renderDashboard);
+
+    document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+    // Import CSV (browser-only): the file is parsed locally by
+    // importCsvFile() above — no network request is made with its data.
+    document.getElementById('importCsvBtn').addEventListener('click', () => {
+      document.getElementById('importCsvInput').click();
+    });
+    document.getElementById('importCsvInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        await importCsvFile(file);
+      } catch (err) {
+        console.warn('CSV import failed:', err);
+        showToast((err && err.message) || 'CSV import failed');
+      }
+      e.target.value = '';
+    });
+
+
+
+
+
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+
+      document.getElementById('monthFilter').value = 'ALL';
+
+      document.getElementById('supplierFilter').value = 'ALL';
+
+      document.getElementById('searchInput').value = '';
+
+      renderDashboard();
+
+      showToast('Filters reset');
+
+    });
+
+
+
+    // Table Sorting
+
+    document.querySelectorAll('.sort-header').forEach(th => {
+
+      th.addEventListener('click', () => {
+
+        const key = th.dataset.sort;
+
+        if (sortState.key === key) {
+
+          sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+
+        } else {
+
+          sortState.key = key;
+
+          sortState.dir = 'asc';
+
+        }
+
+        renderDashboard();
+
+      });
+
+    });
+
+
+
+    // Add Entry Modal Events
+
+    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+
+    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+
+    document.getElementById('cancelAddModalBtn').addEventListener('click', closeAddModal);
+
+    document.getElementById('addEntryForm').addEventListener('submit', (e) => {
+
+      e.preventDefault();
+
+      const newDatePart = readDateSelects('newDate');
+      if (!newDatePart.iso) { showToast('Select a date (day, month and year)'); return; }
+
+      const newDelPart = readDateSelects('newDeliveryDate');
+      if (newDelPart.iso === null) { showToast('Delivery date: select day, month and year, or leave all three empty'); return; }
+
+      const newEntry = {
+
+        id: Date.now(),
+
+        date: newDatePart.iso,
+
+        supplier: document.getElementById('newSupplier').value.trim(),
+
+        item: document.getElementById('newItem').value.trim(),
+
+        amount: parseFloat(document.getElementById('newAmount').value),
+
+        po: document.getElementById('newPo').value.trim(),
+
+        voucher: document.getElementById('newVoucher').value.trim(),
+
+        department: document.getElementById('newDepartment') ? document.getElementById('newDepartment').value.trim() : '',
+
+        deliveryDate: newDelPart.iso
+
+      };
+
+      procurementData.push(newEntry);
+
+      populateFilters();
+
+      closeAddModal();
+
+      renderDashboard();
+
+      persistData();
+
+      showToast(`Added ${newEntry.po} (${formatRM(newEntry.amount)})`);
+
+    });
+
+
+
+    // Google Drive modal events
+    document.getElementById('googleDriveBtn').addEventListener('click', openGoogleModal);
+    document.getElementById('closeGoogleModalBtn').addEventListener('click', closeGoogleModal);
+    document.getElementById('gdCancelBtn').addEventListener('click', closeGoogleModal);
+    document.getElementById('gdConnectBtn').addEventListener('click', connectGoogleFlow);
+    document.getElementById('gdPushBtn').addEventListener('click', pushToGoogleSheet);
+    document.getElementById('gdDisconnectBtn').addEventListener('click', disconnectGoogle);
+    document.getElementById('refreshDataBtn').addEventListener('click', () => refreshData(false));
+
+    // Initialize on load
+
+    window.addEventListener('DOMContentLoaded', async () => {
+
+      await loadData();
+
+      lastSyncedAt = new Date();
+
+      updateGoogleButton();
+
+      populateFilters();
+
+      renderDashboard();
+
+    });
+
+  </script>
+
+</body>
+
+</html>
