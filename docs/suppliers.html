@@ -150,7 +150,10 @@
       item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
       po: 'po', ponumber: 'po', pono: 'po',
-      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher',
+      dateddmmyyyy: 'date', tarikh: 'date', pembekal: 'supplier', namapembekal: 'supplier', companyname: 'supplier',
+      perihal: 'item', keterangan: 'item', butiran: 'item', amaun: 'amount', amaunrm: 'amount',
+      nopo: 'po', pv: 'voucher'
     };
     const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -159,6 +162,8 @@
       const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
       return isNaN(n) ? 0 : n;
     }
+
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     function sheetRowsToRecords(rows) {
       if (!rows.length) return [];
@@ -258,6 +263,10 @@
             const sheet = chooseLinkedSheetTx(Array.isArray(meta.sheets) ? meta.sheets : []);
             const res = await fetch('/api/procurement' + (sheet ? '?sheet=' + encodeURIComponent(sheet) : ''), { cache: 'no-store' });
             if (res.ok) {
+              const actualSheet = res.headers.get('X-Linked-Sheet');
+              if (actualSheet && actualSheet !== sheet) {
+                try { localStorage.setItem('pv_linked_sheet', actualSheet); } catch (e) { /* ignore */ }
+              }
               records = normalizeRecords(await res.json());
               linkedFileName = meta.linked;
               setBanner('linked');

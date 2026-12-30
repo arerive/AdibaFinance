@@ -374,6 +374,26 @@
       return isNaN(n) ? 0 : n;
     }
 
+    const formatRM = (num) => 'RM ' + Number(num || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id',
+      date: 'date', entrydate: 'date',
+      supplier: 'supplier', suppliername: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
+      department: 'department', dept: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
+      po: 'po', ponumber: 'po', pono: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher',
+      dateddmmyyyy: 'date', tarikh: 'date', pembekal: 'supplier', namapembekal: 'supplier', companyname: 'supplier',
+      perihal: 'item', keterangan: 'item', butiran: 'item', amaun: 'amount', amaunrm: 'amount',
+      jabatan: 'department', bahagian: 'department', receiveddate: 'deliveryDate',
+      tarikhserahan: 'deliveryDate', tarikhpenghantaran: 'deliveryDate', tarikhterima: 'deliveryDate',
+      nopo: 'po', pv: 'voucher'
+    };
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
     function sheetRowsToRecords(rows) {
       if (!rows.length) return [];
       const headerRow = rows[0];
@@ -482,6 +502,10 @@
             const sheet = chooseLinkedSheetTx(Array.isArray(meta.sheets) ? meta.sheets : []);
             const res = await fetch('/api/procurement' + (sheet ? '?sheet=' + encodeURIComponent(sheet) : ''), { cache: 'no-store' });
             if (res.ok) {
+              const actualSheet = res.headers.get('X-Linked-Sheet');
+              if (actualSheet && actualSheet !== sheet) {
+                try { localStorage.setItem('pv_linked_sheet', actualSheet); } catch (e) { /* ignore */ }
+              }
               records = normalizeRecords(await res.json());
               linkedFileName = meta.linked;
               setBanner('linked');
