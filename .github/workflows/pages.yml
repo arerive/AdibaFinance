@@ -22,9 +22,9 @@ concurrency:
 
 jobs:
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # NOTE: no `environment:` block on purpose — the existing
+    # github-pages environment only allows an old branch to deploy.
+    # deploy-pages submits the Pages deployment directly.
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
