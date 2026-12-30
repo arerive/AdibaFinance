@@ -932,9 +932,30 @@
     // Native CSV parser: BOM, quoted commas, "" escaped quotes, embedded
     // newlines. Returns raw string rows (header row first) for
     // sheetRowsToRecords() to map — cells stay inert text here.
+    // Sniff the delimiter (comma / semicolon / tab / pipe) from the
+    // first few lines, ignoring delimiters inside quoted cells.
+    function detectCsvDelimiter(text) {
+      const candidates = [',', ';', '\t', '|'];
+      const counts = { ',': 0, ';': 0, '\t': 0, '|': 0 };
+      let inQ = false, lines = 0;
+      for (let i = 0; i < text.length && lines < 6; i++) {
+        const ch = text[i];
+        if (ch === '"') {
+          if (inQ && text[i + 1] === '"') i++; else inQ = !inQ;
+        } else if (!inQ) {
+          if (candidates.includes(ch)) counts[ch]++;
+          else if (ch === '\n') lines++;
+        }
+      }
+      let best = ',', bestN = 0;
+      candidates.forEach(c => { if (counts[c] > bestN) { bestN = counts[c]; best = c; } });
+      return best;
+    }
+
     function parseCsvRows(text) {
       let t = String(text ?? '');
       if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      const delim = detectCsvDelimiter(t);
       const rows = [];
       let row = [], field = '', inQuotes = false;
       for (let i = 0; i < t.length; i++) {
@@ -945,7 +966,7 @@
           } else field += ch;
         } else if (ch === '"' && field === '') {
           inQuotes = true;
-        } else if (ch === ',') {
+        } else if (ch === delim) {
           row.push(field); field = '';
         } else if (ch === '\r' || ch === '\n') {
           if (ch === '\r' && t[i + 1] === '\n') i++;
@@ -963,6 +984,73 @@
       const s = String(v ?? '');
       return /^[=+\-@\t\r]/.test(s) || /^\s*[=+\-@]/.test(s) ? "'" + s : s;
     }
+    // Find the real header row: exported reports often have title /
+    // company rows above the headers. Returns the index of the first
+    // row (within the first 10) with >= 2 recognized headers, else the
+    // row with the most filled cells.
+    function findCsvHeaderRow(rows) {
+      const limit = Math.min(rows.length, 10);
+      let bestIdx = 0, bestFilled = -1;
+      for (let i = 0; i < limit; i++) {
+        let matched = 0, filled = 0;
+        (rows[i] || []).forEach(c => {
+          const v = String(c == null ? '' : c).trim();
+          if (v !== '') filled++;
+          if (HEADER_ALIASES[normHeader(v)]) matched++;
+        });
+        if (matched >= 2) return i;
+        if (filled > bestFilled) { bestFilled = filled; bestIdx = i; }
+      }
+      return bestIdx;
+    }
+
+    // Fallback mapper for header names the alias table doesn't know
+    // (e.g. "Txn Date", "Vendor", "Particulars"): match by substring
+    // heuristics, rewrite the header row to canonical names, then let
+    // sheetRowsToRecords() do the record building. Returns [] when no
+    // date/supplier/PO-like column can be found at all.
+    function csvHeuristicRecords(rows) {
+      if (!rows || !rows.length) return [];
+      const norms = rows[0].map(h => normHeader(h));
+      const pick = (test) => {
+        for (let i = 0; i < norms.length; i++) if (norms[i] && test(norms[i])) return i;
+        return -1;
+      };
+      const idx = {
+        deliveryDate: pick(n => n.includes('deliver') || n.includes('receive')),
+        department: pick(n => n.includes('dept') || n.includes('division') || n.includes('costcent')),
+        date: pick(n => n.includes('date') && !n.includes('deliver') && !n.includes('receive')),
+        supplier: pick(n => n.includes('suppl') || n.includes('vend') || n === 'payee'),
+        item: pick(n => n.includes('desc') || n.includes('particular') || n.includes('product') || n.includes('item')),
+        amount: pick(n => n.includes('amount') || n.startsWith('total')),
+        po: pick(n => n.startsWith('po') || n.includes('purchaseorder')),
+        voucher: pick(n => n.includes('voucher')),
+        id: pick(n => n === 'id' || n === 'recordid' || n === 'entryno' || n === 'recordno')
+      };
+      if (idx.date < 0 && idx.po < 0 && idx.supplier < 0) return [];
+      const canonName = { id: 'id', date: 'date', supplier: 'supplier', item: 'item', amount: 'amount', po: 'po', voucher: 'voucher', department: 'department', deliveryDate: 'deliveryDate' };
+      const usedByCanon = {};
+      Object.keys(idx).forEach(k => {
+        if (idx[k] >= 0 && usedByCanon[idx[k]] == null) usedByCanon[idx[k]] = k;
+      });
+      const newHeader = rows[0].map((h, i) => usedByCanon[i] ? canonName[usedByCanon[i]] : h);
+      return sheetRowsToRecords([newHeader].concat(rows.slice(1)));
+    }
+
+    // How many key fields a record set actually filled — used to pick
+    // the better of the alias mapping vs the heuristic mapping.
+    function csvRecordScore(records) {
+      let s = 0;
+      (records || []).forEach(r => {
+        if (!r || r.isSummary) return;
+        if (r.date) s++;
+        if (r.supplier) s++;
+        if (r.item) s++;
+        if (Number(r.amount) !== 0) s++;
+      });
+      return s;
+    }
+
     /* === CSV IMPORT (pure parser, node-testable) END === */
 
     function saveImportedCsvCache() {
@@ -995,9 +1083,17 @@
       const parsed = parseCsvRows(await file.text());
       if (!parsed.rows.length)
         throw new Error('That CSV is empty — the first row should contain headers (date, supplier, item, amount, …).');
-      const mapped = sheetRowsToRecords(parsed.rows);
-      if (!mapped.length)
-        throw new Error('No matching records found — headers should include date, supplier, item and amount (see google-sheet-example.csv). Nothing was imported.');
+      // Skip any title rows above the real header row, map with the
+      // alias table, and fall back to substring heuristics when the
+      // file's header names are unusual — whichever fills more fields.
+      const dataRows = parsed.rows.slice(findCsvHeaderRow(parsed.rows));
+      let mapped = sheetRowsToRecords(dataRows);
+      const heuristic = csvHeuristicRecords(dataRows);
+      if (csvRecordScore(heuristic) > csvRecordScore(mapped)) mapped = heuristic;
+      if (!mapped.length) {
+        const detected = (dataRows[0] || []).map(h => String(h == null ? '' : h).trim()).filter(Boolean).slice(0, 8).join(', ');
+        throw new Error('No matching records found — I detected headers: ' + (detected || '(none)') + '. Try headers like date, supplier, item, amount (see google-sheet-example.csv). Nothing was imported.');
+      }
       procurementData = normalizeRecords(mapped);
       importedCsvActive = true;
       importedCsvName = file.name;
@@ -1189,15 +1285,15 @@
     // punctuation ignored) map to the dashboard's canonical fields, so sheets
     // using TOTAL / PO NUMBER / VOUCHER NUMBER etc. work out of the box.
     const HEADER_ALIASES = {
-      id: 'id', no: 'id', recordid: 'id',
-      date: 'date', entrydate: 'date',
-      supplier: 'supplier', suppliername: 'supplier',
-      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
-      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
-      department: 'department', dept: 'department',
-      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
-      po: 'po', ponumber: 'po', pono: 'po',
-      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher'
+      id: 'id', no: 'id', recordid: 'id', recordno: 'id', entryno: 'id',
+      date: 'date', entrydate: 'date', transactiondate: 'date', txndate: 'date', postingdate: 'date', invoicedate: 'date',
+      supplier: 'supplier', suppliername: 'supplier', vendor: 'supplier', vendorname: 'supplier', payee: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item', items: 'item', itemname: 'item', productname: 'item', product: 'item', particulars: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount', totalamount: 'amount', amountdue: 'amount', netamount: 'amount', grandtotal: 'amount',
+      department: 'department', dept: 'department', departmentname: 'department', division: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate', receivedate: 'deliveryDate', delivery: 'deliveryDate',
+      po: 'po', ponumber: 'po', pono: 'po', purchaseorder: 'po', purchaseorderno: 'po', purchaseordernumber: 'po', ordeno: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher', voucherref: 'voucher', pvno: 'voucher'
     };
 
     const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
