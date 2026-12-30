@@ -66,14 +66,14 @@ REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 HEADER_ALIASES = {
     'id': 'id', 'no': 'id', 'recordid': 'id', 'recordno': 'id', 'entryno': 'id',
-    'date': 'date', 'entrydate': 'date', 'transactiondate': 'date', 'txndate': 'date', 'postingdate': 'date', 'invoicedate': 'date', 'dateddmmyyyy': 'date', 'tarikh': 'date',
-    'supplier': 'supplier', 'suppliername': 'supplier', 'vendor': 'supplier', 'vendorname': 'supplier', 'payee': 'supplier', 'pembekal': 'supplier', 'namapembekal': 'supplier', 'companyname': 'supplier',
+    'date': 'date', 'entrydate': 'date', 'transactiondate': 'date', 'txndate': 'date', 'postingdate': 'date', 'invoicedate': 'date', 'dateddmmyyyy': 'date', 'tarikh': 'date', 'tarikhbayaran': 'date',
+    'supplier': 'supplier', 'suppliername': 'supplier', 'vendor': 'supplier', 'vendorname': 'supplier', 'payee': 'supplier', 'pembekal': 'supplier', 'namapembekal': 'supplier', 'companyname': 'supplier', 'syarikat': 'supplier', 'namasyarikat': 'supplier',
     'item': 'item', 'descriptionitem': 'item', 'itemdescription': 'item', 'description': 'item', 'items': 'item', 'itemname': 'item', 'productname': 'item', 'product': 'item', 'particulars': 'item', 'perihal': 'item', 'keterangan': 'item', 'butiran': 'item',
-    'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount', 'amaun': 'amount', 'amaunrm': 'amount',
+    'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount', 'amaun': 'amount', 'amaunrm': 'amount', 'jumlahrm': 'amount', 'jumlahbayaran': 'amount',
     'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department', 'jabatan': 'department', 'bahagian': 'department',
     'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
     'po': 'po', 'ponumber': 'po', 'pono': 'po', 'nopo': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
-    'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher',
+    'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher', 'nobaucer': 'voucher', 'baucer': 'voucher',
 }
 
 
@@ -309,7 +309,9 @@ def rows_to_records(rows):
         elif str(h or '').strip() != '':
             extras.append((idx, str(h)))
     if not any(k in canon for k in ('date', 'po', 'supplier')):
-        raise ValueError('No recognizable headers (need a date, supplier or PO column) in the linked file')
+        seen = ', '.join(str(h)[:30] for h in header[:12])
+        raise ValueError('No recognizable headers (need a date, supplier or PO column). '
+                         'Row %d reads: %s' % (hi + 1, seen or '(empty)'))
 
     def get(r, field):
         j = canon.get(field)
