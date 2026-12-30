@@ -176,7 +176,7 @@
 
         </button>
 
-        <button id="importCsvBtn" title="Import a CSV file — parsed in your browser only, nothing is uploaded" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
+        <button id="importCsvBtn" title="Import a CSV or Excel file — parsed in your browser only, nothing is uploaded" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
 
@@ -184,11 +184,11 @@
 
           </svg>
 
-          Import CSV
+          Import CSV/Excel
 
         </button>
 
-        <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden">
+        <input type="file" id="importCsvInput" accept=".csv,.xlsx,.xlsm,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden">
 
         <button id="exportCsvBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition cursor-pointer">
 
@@ -1051,6 +1051,196 @@
       return s;
     }
 
+    /* --- minimal native .xlsx reader (zip + XML, no library) --- */
+    // Excel files are zip archives of XML. We read the central
+    // directory, inflate entries with the browser's built-in
+    // DecompressionStream, and pull cell values from the first
+    // sheet — all locally. Dates come back as Excel serial numbers,
+    // which toIsoDate() already converts.
+    async function inflateZipEntry(data, method) {
+      if (method === 0) return data; // stored
+      if (method !== 8) throw new Error('unsupported zip compression');
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+
+    async function unzipEntry(buf, wantedName) {
+      const dv = new DataView(buf);
+      let eocd = -1;
+      const minPos = Math.max(0, buf.byteLength - 65557);
+      for (let i = buf.byteLength - 22; i >= minPos; i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error('not a zip archive');
+      const cdCount = dv.getUint16(eocd + 10, true);
+      const cdOffset = dv.getUint32(eocd + 16, true);
+      const td = new TextDecoder();
+      let found = null;
+      let p = cdOffset;
+      for (let n = 0; n < cdCount; n++) {
+        if (p + 46 > buf.byteLength || dv.getUint32(p, true) !== 0x02014b50) break;
+        const method = dv.getUint16(p + 10, true);
+        let csize = dv.getUint32(p + 20, true);
+        let offset = dv.getUint32(p + 42, true);
+        const nameLen = dv.getUint16(p + 28, true);
+        const extraLen = dv.getUint16(p + 30, true);
+        const commentLen = dv.getUint16(p + 32, true);
+        const name = td.decode(new Uint8Array(buf, p + 46, nameLen));
+        if (csize === 0xFFFFFFFF || offset === 0xFFFFFFFF) {
+          // zip64: real values live in extra field 0x0001, in order
+          // (uncompressed size, compressed size, header offset).
+          let ep = p + 46 + nameLen;
+          const eEnd = ep + extraLen;
+          while (ep + 4 <= eEnd) {
+            const tag = dv.getUint16(ep, true), sz = dv.getUint16(ep + 2, true);
+            if (tag === 0x0001) {
+              let q = ep + 4;
+              const read64 = () => { const v = Number(dv.getBigUint64(q, true)); q += 8; return v; };
+              if (dv.getUint32(p + 24, true) === 0xFFFFFFFF) read64();
+              if (csize === 0xFFFFFFFF) csize = read64();
+              if (offset === 0xFFFFFFFF) offset = read64();
+            }
+            ep += 4 + sz;
+          }
+        }
+        if (name === wantedName) { found = { method, csize, offset }; break; }
+        p += 46 + nameLen + extraLen + commentLen;
+      }
+      if (!found) return null;
+      if (dv.getUint32(found.offset, true) !== 0x04034b50) throw new Error('bad zip entry');
+      const lNameLen = dv.getUint16(found.offset + 26, true);
+      const lExtraLen = dv.getUint16(found.offset + 28, true);
+      const start = found.offset + 30 + lNameLen + lExtraLen;
+      return inflateZipEntry(new Uint8Array(buf, start, found.csize), found.method);
+    }
+
+    function xmlUnescape(s) {
+      return String(s).replace(/&(#x?[0-9a-fA-F]+|amp|lt|gt|quot|apos);/g, (m, g) => {
+        if (g === 'amp') return '&';
+        if (g === 'lt') return '<';
+        if (g === 'gt') return '>';
+        if (g === 'quot') return '"';
+        if (g === 'apos') return "'";
+        const code = g[1] === 'x' ? parseInt(g.slice(2), 16) : parseInt(g.slice(1), 10);
+        return isNaN(code) ? m : String.fromCodePoint(code);
+      });
+    }
+
+    function cellColumnIndex(ref) {
+      const letters = String(ref || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+      let idx = 0;
+      for (let i = 0; i < letters.length; i++) idx = idx * 26 + (letters.charCodeAt(i) - 64);
+      return idx - 1;
+    }
+
+    async function xlsxRowsFromArrayBuffer(buf) {
+      const td = new TextDecoder('utf-8');
+      const wbBytes = await unzipEntry(buf, 'xl/workbook.xml');
+      if (!wbBytes) throw new Error('no workbook.xml');
+      const wbXml = td.decode(wbBytes);
+      // Resolve the first sheet's path through workbook rels.
+      let sheetPath = 'xl/worksheets/sheet1.xml';
+      const relsBytes = await unzipEntry(buf, 'xl/_rels/workbook.xml.rels');
+      if (relsBytes) {
+        const rels = {};
+        for (const m of td.decode(relsBytes).matchAll(/<Relationship\b[^>]*>/g)) {
+          const id = (m[0].match(/\bId="([^"]*)"/) || [])[1];
+          const target = (m[0].match(/\bTarget="([^"]*)"/) || [])[1];
+          if (id && target) rels[id] = target;
+        }
+        const sheetTag = (wbXml.match(/<sheet\b[^>]*>(?:<\/sheet>)?/) || [])[0] || '';
+        const rid = (sheetTag.match(/r:id="([^"]*)"/) || [])[1];
+        if (rid && rels[rid]) {
+          const t = rels[rid].replace(/^\//, '');
+          sheetPath = t.startsWith('xl/') ? t : 'xl/' + t;
+        }
+      }
+      // Shared strings (rich-text runs concatenated).
+      const shared = [];
+      const ssBytes = await unzipEntry(buf, 'xl/sharedStrings.xml');
+      if (ssBytes) {
+        for (const m of td.decode(ssBytes).matchAll(/<si>([\s\S]*?)<\/si>/g)) {
+          let txt = '';
+          for (const t of m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) txt += t[1];
+          shared.push(xmlUnescape(txt));
+        }
+      }
+      const sheetBytes = await unzipEntry(buf, sheetPath);
+      if (!sheetBytes) throw new Error('sheet data not found');
+      const xml = td.decode(sheetBytes);
+      const rows = [];
+      for (const rm of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+        const rowArr = [];
+        for (const cm of rm[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+          const attrs = cm[1], inner = cm[2];
+          const refM = attrs.match(/\br="([A-Za-z]+)\d+"/);
+          const colIdx = refM ? cellColumnIndex(refM[1]) : rowArr.length;
+          const typeM = attrs.match(/\bt="([^"]*)"/);
+          const ctype = typeM ? typeM[1] : 'n';
+          let val = '';
+          if (ctype === 'inlineStr') {
+            let txt = '';
+            for (const t of inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) txt += t[1];
+            val = xmlUnescape(txt);
+          } else {
+            const vM = inner.match(/<v>([\s\S]*?)<\/v>/);
+            if (vM) {
+              const raw = xmlUnescape(vM[1].trim());
+              if (ctype === 's') val = shared[parseInt(raw, 10)] || '';
+              else if (ctype === 'b') val = raw === '1' ? 'TRUE' : 'FALSE';
+              else if (ctype === 'e') val = '';
+              else if (ctype === 'n') { const num = Number(raw); val = raw !== '' && isFinite(num) ? num : raw; }
+              else val = raw; // t="str" formula results etc. stay text
+            }
+          }
+          while (rowArr.length < colIdx) rowArr.push('');
+          rowArr[colIdx] = val;
+        }
+        rows.push(rowArr);
+      }
+      return rows;
+    }
+
+    function looksBinaryText(text) {
+      const sample = String(text || '').slice(0, 4000);
+      if (!sample) return false;
+      let bad = 0;
+      for (let i = 0; i < sample.length; i++) {
+        const c = sample.charCodeAt(i);
+        if (c === 0xFFFD || c < 9 || (c > 13 && c < 32)) bad++;
+      }
+      return bad / sample.length > 0.02;
+    }
+
+    // Read any imported file into raw rows: Excel workbooks are
+    // detected by magic bytes (so a renamed .xlsx still works) and
+    // parsed locally; everything else is treated as CSV text.
+    async function readImportRows(file) {
+      const buf = await file.arrayBuffer();
+      const head = new Uint8Array(buf.slice(0, 4));
+      const isZip = head[0] === 0x50 && head[1] === 0x4B && head[2] === 0x03 && head[3] === 0x04;
+      const isOle = head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0;
+      const name = file.name || '';
+      if (isZip || /\.(xlsx|xlsm|xltx|xltm)$/i.test(name)) {
+        let rows;
+        try {
+          rows = await xlsxRowsFromArrayBuffer(buf);
+        } catch (e) {
+          console.warn('Excel parse failed:', e);
+          throw new Error('Could not read that Excel file — it may be corrupted or in an unsupported format. Try opening it in Excel/Sheets and downloading again as .xlsx or .csv.');
+        }
+        const truncated = rows.length - 1 > IMPORT_CSV_MAX_ROWS;
+        return { rows: rows.slice(0, 1 + IMPORT_CSV_MAX_ROWS), truncated, isExcel: true };
+      }
+      if (isOle || /\.xls$/i.test(name))
+        throw new Error('That looks like an old-format Excel file (.xls), which can’t be read in the browser. Open it and Save As .xlsx — or download as .csv from Google Sheets — then import again.');
+      const text = await file.text();
+      if (looksBinaryText(text))
+        throw new Error('That file doesn’t look like a CSV or Excel file (its contents are binary). In Google Sheets use File → Download → Comma-separated values (.csv) — or download as Excel (.xlsx) and import that.');
+      const parsed = parseCsvRows(text);
+      return { rows: parsed.rows, truncated: parsed.truncated, isExcel: false };
+    }
+
     /* === CSV IMPORT (pure parser, node-testable) END === */
 
     function saveImportedCsvCache() {
@@ -1080,9 +1270,11 @@
     async function importCsvFile(file) {
       if (file.size > IMPORT_CSV_MAX_BYTES)
         throw new Error(`That CSV is ${(file.size / 1024 / 1024).toFixed(1)} MB — browser import is limited to 10 MB so the tab stays responsive.`);
-      const parsed = parseCsvRows(await file.text());
+      const parsed = await readImportRows(file);
       if (!parsed.rows.length)
-        throw new Error('That CSV is empty — the first row should contain headers (date, supplier, item, amount, …).');
+        throw new Error(parsed.isExcel
+          ? 'That Excel file’s first sheet has no data — nothing was imported.'
+          : 'That CSV is empty — the first row should contain headers (date, supplier, item, amount, …).');
       // Skip any title rows above the real header row, map with the
       // alias table, and fall back to substring heuristics when the
       // file's header names are unusual — whichever fills more fields.
@@ -1126,7 +1318,7 @@
         local:  { cls: 'border-gray-200 bg-gray-50 text-gray-700', icon: '🗂️',
                   text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         csv:    { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '🔒',
-                  text: 'Loaded from CSV file “' + (detail || importedCsvName || 'CSV') + '” (browser only, not uploaded) · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+                  text: 'Loaded from imported file “' + (detail || importedCsvName || 'CSV') + '” (browser only, not uploaded) · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right) or import a CSV file with “Import CSV”.' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',

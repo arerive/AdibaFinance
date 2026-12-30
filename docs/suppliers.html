@@ -295,7 +295,7 @@
         local: { cls: 'border-gray-200 bg-gray-50 text-gray-700',
                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' },
         csv: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
-                 text: 'Loaded from CSV file “' + (localStorage.getItem('pv_imported_csv_name') || 'CSV') + '” (browser only, imported on the dashboard) · ' + n + ' records · ' + formatRM(total) + ' total' },
+                 text: 'Loaded from imported file “' + (localStorage.getItem('pv_imported_csv_name') || 'CSV') + '” (browser only, imported on the dashboard) · ' + n + ' records · ' + formatRM(total) + ' total' },
         empty: { cls: 'border-amber-200 bg-amber-50 text-amber-900',
                  text: 'No data loaded — open the dashboard and connect your Google Sheet first, then revisit this page.' },
         error: { cls: 'border-red-200 bg-red-50 text-red-700',

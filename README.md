@@ -46,12 +46,14 @@ python3 app.py            # creates data/finance.db with sample data on first ru
 is published at <https://arerive.github.io/Finance/> by
 `.github/workflows/pages.yml` on every push to `main` (Pages source
 must be set to *GitHub Actions*). It includes secure browser-only
-CSV import: the file is parsed in the tab with a native parser
-(10 MB / 50,000-row caps, cells escaped at render, exports neutralize
-spreadsheet formulas leading `= + - @`), cached only in that
-browser's local storage, and shared with the transactions/suppliers
-pages. The newer dashboard's static site is not deployed to Pages;
-the Python server version below remains available locally.
+CSV/Excel import: files are parsed in the tab with native parsers
+(CSV delimiter/header sniffing; a small zip+XML `.xlsx` reader — no
+third-party library, nothing uploaded; 10 MB / 50,000-row caps,
+cells escaped at render, exports neutralize spreadsheet formulas
+leading `= + - @`), cached only in that browser's local storage,
+and shared with the transactions/suppliers pages. The newer
+dashboard's static site is not deployed to Pages; the Python
+server version below remains available locally.
 
 **Container/PaaS:** the included `Dockerfile` / `render.yaml` make this a one-click deploy:
 
