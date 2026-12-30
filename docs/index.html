@@ -227,6 +227,12 @@
   <!-- Main Content -->
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div id="noDataHelp" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm">
+      <div class="flex items-start gap-3">
+        <p id="noDataHelpText" class="flex-1 leading-relaxed"></p>
+        <button id="noDataHelpClose" type="button" title="Dismiss" class="shrink-0 rounded-md px-1.5 text-amber-700 hover:bg-amber-100 cursor-pointer">&times;</button>
+      </div>
+    </div>
 
 
 
@@ -1188,13 +1194,50 @@
     // browser-imported CSV cache -> Apps Script web app (if configured)
     // -> local API (server.py). No source -> empty state
     // (the dashboard ships with NO sample data).
+    let lastMeta = null; // last /api/meta response (drives the no-data help banner)
+    let lastMetaOk = false;
+    let lastLinkedError = '';
+    let noDataHelpDismissed = false;
+
+    // When the dashboard ends up empty, explain precisely why (which folder
+    // the server reads, meta warnings, read errors) instead of failing silently.
+    function describeDataProblem() {
+      if (procurementData && procurementData.length) return null;
+      if (importedCsvActive) return null;
+      if (!lastMetaOk && !lastMeta) return 'The dashboard could not reach the local server at /api/meta (no response, or the running server is an outdated copy without it). Stop any old server with stop-site.bat, then start the site again with AdibaFinance.vbs or AdibaFinance.bat from the updated folder and press Refresh.';
+      if (lastMeta && lastMeta.warning) return 'Database file problem: ' + lastMeta.warning;
+      if (lastLinkedError) return 'Your linked file was found, but its records could not be read (' + lastLinkedError + '). Check that the data sheet has a recognizable header row (for example Date, Supplier Name, Amount) within the first 25 rows.';
+      if (lastMeta && lastMeta.linked) return 'Linked file "' + lastMeta.linked + '"' + (linkedSheetName ? ' (tab "' + linkedSheetName + '")' : '') + ' was found but contains 0 records. If you expected data here, check that the tab has a recognizable header row (Date / Supplier / PO columns).';
+      return 'No database file found. Put your Excel file in the data folder as exactly database.xlsx (not .xls)' + (lastMeta && lastMeta.dataDir ? ' \u2014 this server reads from: ' + lastMeta.dataDir : '') + ' \u2014 then press Refresh. Or use Import CSV/Excel above.';
+    }
+
+    function updateNoDataHelp() {
+      const el = document.getElementById('noDataHelp');
+      const txt = document.getElementById('noDataHelpText');
+      const closeBtn = document.getElementById('noDataHelpClose');
+      if (!el || !txt) return;
+      if (closeBtn) closeBtn.onclick = () => { noDataHelpDismissed = true; el.classList.add('hidden'); };
+      const msg = noDataHelpDismissed ? null : describeDataProblem();
+      if (!msg) { el.classList.add('hidden'); txt.textContent = ''; return; }
+      txt.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
     async function loadData() {
+      lastMeta = null; lastMetaOk = false; lastLinkedError = '';
+      await loadDataInner();
+      updateNoDataHelp();
+    }
+
+    async function loadDataInner() {
       // Linked Excel/CSV file on the localhost server (docs/data/database.*):
       // that file is the source of truth and dashboard edits save back to it.
       try {
         const metaRes = await fetch('/api/meta', { cache: 'no-store' });
         if (metaRes.ok) {
           const meta = await metaRes.json();
+          lastMetaOk = true;
+          lastMeta = meta;
           if (meta && meta.warning) {
             console.warn('Linked database warning:', meta.warning);
             showToast(meta.warning);
@@ -1219,10 +1262,11 @@
             }
             const errText = await res.text().catch(() => '');
             console.warn('Linked file load failed:', res.status, errText);
+            lastLinkedError = errText || ('HTTP ' + res.status);
             showToast('Could not read records from ' + meta.linked + ' — check that the sheet has a recognizable header row (Date / Supplier / PO columns).');
           }
         }
-      } catch (e) { /* no local server (static hosting) — continue below */ }
+      } catch (e) { lastMetaOk = false; /* no local server (static hosting) — continue below */ }
       // Browser-imported CSV cache (only when no linked file is active):
       // reloads the CSV the user imported in this browser, offline.
       const cachedCsv = loadImportedCsvCache();
