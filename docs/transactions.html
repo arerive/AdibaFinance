@@ -547,6 +547,15 @@
       banner.classList.remove('hidden');
     }
 
+    // Which linked workbook tab to read (mirrors the dashboard choice).
+    function chooseLinkedSheetTx(sheets) {
+      if (!sheets || !sheets.length) return '';
+      const saved = localStorage.getItem('pv_linked_sheet');
+      if (saved && sheets.includes(saved)) return saved;
+      const y = String(new Date().getFullYear());
+      return sheets.find(s => String(s).includes(y)) || sheets[0];
+    }
+
     async function loadData() {
       if (isGoogleConnected()) {
         try {
@@ -568,7 +577,8 @@
         if (metaRes.ok) {
           const meta = await metaRes.json();
           if (meta && meta.linked) {
-            const res = await fetch('/api/procurement', { cache: 'no-store' });
+            const sheet = chooseLinkedSheetTx(Array.isArray(meta.sheets) ? meta.sheets : []);
+            const res = await fetch('/api/procurement' + (sheet ? '?sheet=' + encodeURIComponent(sheet) : ''), { cache: 'no-store' });
             if (res.ok) {
               records = normalizeRecords(await res.json());
               linkedFileName = meta.linked;
