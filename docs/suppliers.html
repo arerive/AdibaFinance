@@ -283,6 +283,7 @@
     }
 
     let records = [];
+    let linkedFileName = '';
 
     function setBanner(kind, detail) {
       const banner = document.getElementById('sourceBanner');
@@ -296,6 +297,8 @@
                  text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' },
         csv: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
                  text: 'Loaded from imported file “' + (localStorage.getItem('pv_imported_csv_name') || 'CSV') + '” (browser only, imported on the dashboard) · ' + n + ' records · ' + formatRM(total) + ' total' },
+        linked: { cls: 'border-teal-200 bg-teal-50 text-teal-900',
+                 text: 'Loaded from linked file “' + (linkedFileName || 'database.xlsx') + '” (dashboard edits save back to it) · ' + n + ' records · ' + formatRM(total) + ' total' },
         empty: { cls: 'border-amber-200 bg-amber-50 text-amber-900',
                  text: 'No data loaded — open the dashboard and connect your Google Sheet first, then revisit this page.' },
         error: { cls: 'border-red-200 bg-red-50 text-red-700',
@@ -323,6 +326,21 @@
           return;
         }
       }
+      try {
+        const metaRes = await fetch('/api/meta', { cache: 'no-store' });
+        if (metaRes.ok) {
+          const meta = await metaRes.json();
+          if (meta && meta.linked) {
+            const res = await fetch('/api/procurement', { cache: 'no-store' });
+            if (res.ok) {
+              records = normalizeRecords(await res.json());
+              linkedFileName = meta.linked;
+              setBanner('linked');
+              return;
+            }
+          }
+        }
+      } catch (e) { /* no local server */ }
       try {
         const cachedCsv = JSON.parse(localStorage.getItem('pv_imported_csv_records') || 'null');
         if (Array.isArray(cachedCsv) && cachedCsv.length) {

@@ -67,10 +67,22 @@ python server.py        # Python 3, standard library only — nothing to install
 # then open http://localhost:8000/
 ```
 
+**Use your existing Excel database (two-way sync):** copy your
+Excel file to `docs/data/database.xlsx` (or a CSV to
+`docs/data/database.csv`) before starting the server — the
+dashboard then loads from that file, and every Add/Edit inside
+the dashboard saves straight back into it (headers, column
+order, extra columns, title rows and TOTAL rows are preserved;
+a “Loaded from linked file …” banner confirms the mode). To
+link a file stored elsewhere, set
+`FINANCE_DB_FILE=/path/to/database.xlsx` in the environment
+before `python server.py`. Without a linked file, edits save
+to `docs/data/procurement.json` as before.
+
 `docs/server.py` binds `127.0.0.1` (this PC only; set
-`HOST=0.0.0.0` to also allow your local network) and saves
-dashboard edits to `docs/data/procurement.json` via
-`/api/procurement`. The site includes secure browser-only
+`HOST=0.0.0.0` to also allow your local network) and serves
+records via `/api/procurement` (from the linked file above, or
+`docs/data/procurement.json`). The site includes secure browser-only
 CSV/Excel import: files are parsed in the tab with native parsers
 (CSV delimiter/header sniffing; a small zip+XML `.xlsx` reader —
 no third-party library, nothing uploaded; 10 MB / 50,000-row
