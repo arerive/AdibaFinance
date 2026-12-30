@@ -763,8 +763,8 @@
     });
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await loadData();
-      renderTable(records);
+      try { await loadData(); } catch (e) { console.error('loadData failed:', e); }
+      try { renderTable(records); } catch (e) { console.error('renderTable failed:', e); }
     });
   </script>
 </body>
