@@ -91,6 +91,22 @@ Duplicate header names get a `_2` suffix. Excel dates and numbers are
 converted properly; formula cells show their last calculated values.
 Legacy `.xls`: re-save as `.xlsx` first.
 
+### Import CSV in the browser only (private, no upload)
+
+The **🔒 Import CSV in browser only** control in the Data source panel
+parses a `.csv` entirely in your browser tab — the file is never sent
+to the server and no copy is stored there. Safeguards: 10 MB / 50,000-row
+caps (so a huge file can't freeze the tab), every cell is escaped when
+rendered (a `<script>` cell displays as inert text), and the
+**Export CSV** button neutralizes formula-injection cells (leading
+`=`, `+`, `-`, `@` get a `'` prefix) before the file is opened in
+Excel/Sheets. The imported table replaces the view until you choose
+**← Back to server data**; closing the tab discards it. Header row,
+KPIs and charts are auto-generated from the CSV just like server
+sources. For larger files use the server upload above (anyone who can
+reach a public deployment URL can also use that upload — private
+deployments only, or add auth first).
+
 ### Use your own SQLite database
 
 ```bash
