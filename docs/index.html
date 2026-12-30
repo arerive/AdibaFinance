@@ -899,6 +899,7 @@
     const IMPORT_CSV_MAX_ROWS = 50000;
     let importedCsvActive = false;
     let importedCsvName = '';
+    let linkedFileName = ''; // name of the linked Excel/CSV file on the localhost server, if any
 
 
 
@@ -1319,6 +1320,8 @@
                   text: 'Loaded from local data file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         csv:    { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '🔒',
                   text: 'Loaded from imported file “' + (detail || importedCsvName || 'CSV') + '” (browser only, not uploaded) · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+        linked: { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '📗',
+                  text: 'Loaded from linked file “' + (detail || linkedFileName || 'database.xlsx') + '” — edits in the dashboard save back to this file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right) or import a CSV file with “Import CSV”.' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
@@ -1341,6 +1344,7 @@
           lastSheetTab = title || null;
           procurementData = normalizeRecords(records);
           importedCsvActive = false;
+          linkedFileName = '';
           lastSyncedAt = new Date();
           setDataSourceState('sheet');
           return;
@@ -1352,12 +1356,33 @@
           return;
         }
       }
+      // Linked Excel/CSV file on the localhost server (docs/data/database.*):
+      // that file is the source of truth and dashboard edits save back to it.
+      try {
+        const metaRes = await fetch('/api/meta', { cache: 'no-store' });
+        if (metaRes.ok) {
+          const meta = await metaRes.json();
+          if (meta && meta.linked) {
+            const res = await fetch('/api/procurement', { cache: 'no-store' });
+            if (res.ok) {
+              procurementData = normalizeRecords(await res.json());
+              importedCsvActive = false;
+              linkedFileName = meta.linked;
+              lastSyncedAt = new Date();
+              setDataSourceState('linked', meta.linked);
+              return;
+            }
+            console.warn('Linked file load failed — falling back to other sources');
+          }
+        }
+      } catch (e) { /* no local server (static hosting) — continue below */ }
       // Browser-imported CSV cache (only when no Google Sheet is connected):
       // reloads the CSV the user imported in this browser, offline.
       const cachedCsv = loadImportedCsvCache();
       if (cachedCsv) {
         procurementData = normalizeRecords(cachedCsv.records);
         importedCsvActive = true;
+        linkedFileName = '';
         importedCsvName = cachedCsv.name;
         lastSyncedAt = new Date();
         setDataSourceState('csv', cachedCsv.name);
@@ -1721,6 +1746,23 @@
             console.warn('Google Sheet save failed:', e2);
             showToast('Google Sheet save failed — see console');
           }
+        }
+        return;
+      }
+      if (linkedFileName) {
+        // Linked Excel/CSV file on the localhost server: write the
+        // dashboard records straight back into that file.
+        try {
+          const res = await fetch('/api/procurement', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(procurementData)
+          });
+          if (res.ok) showToast('Saved to ' + linkedFileName);
+          else showToast('Save to ' + linkedFileName + ' failed — see console');
+        } catch (e) {
+          console.warn('Linked-file save failed:', e);
+          showToast('Save to ' + linkedFileName + ' failed — is the localhost server running?');
         }
         return;
       }

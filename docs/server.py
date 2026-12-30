@@ -2,12 +2,21 @@
 """Localhost server for the Finance Database System (the site in docs/).
 
 Serves the static dashboard, transactions and suppliers pages, and
-exposes a tiny JSON API so edits persist to data/procurement.json
-(on YOUR computer only):
+exposes a tiny JSON API so the UI reads and writes *real* data:
 
     GET  /                      -> index.html
+    GET  /api/meta              -> {"linked": "database.xlsx" | null}
     GET  /api/procurement       -> list of records (JSON array)
     POST /api/procurement       -> replace all records (JSON array body)
+
+LINKED DATABASE FILE (two-way Excel/CSV sync):
+Copy your existing Excel database to docs/data/database.xlsx
+(or a .csv to docs/data/database.csv) and the dashboard loads from
+it; Add/Edit inside the dashboard saves straight back into that
+same file (headers, column order, extra columns and any title
+rows are preserved). Without a linked file, records are stored in
+docs/data/procurement.json as before. Set env FINANCE_DB_FILE to a
+full path to link a file stored elsewhere.
 
 Run:  python server.py        (from this docs folder)
 Then open http://localhost:8000/
@@ -16,10 +25,17 @@ set HOST=0.0.0.0 to also reach it from your local network.
 Python 3 standard library only — nothing to install.
 """
 
+import csv
+import datetime
+import io
 import json
 import os
+import re
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -36,6 +52,381 @@ _CONTENT_TYPES = {
     ".csv": "text/csv; charset=utf-8",
     ".svg": "image/svg+xml",
 }
+
+# ---------------------------------------------------------------------------
+# Linked database file (Excel .xlsx / .csv) — standard library only.
+# The alias table mirrors HEADER_ALIASES in index.html; keep them in sync.
+# ---------------------------------------------------------------------------
+
+MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+HEADER_ALIASES = {
+    'id': 'id', 'no': 'id', 'recordid': 'id', 'recordno': 'id', 'entryno': 'id',
+    'date': 'date', 'entrydate': 'date', 'transactiondate': 'date', 'txndate': 'date', 'postingdate': 'date', 'invoicedate': 'date',
+    'supplier': 'supplier', 'suppliername': 'supplier', 'vendor': 'supplier', 'vendorname': 'supplier', 'payee': 'supplier',
+    'item': 'item', 'descriptionitem': 'item', 'itemdescription': 'item', 'description': 'item', 'items': 'item', 'itemname': 'item', 'productname': 'item', 'product': 'item', 'particulars': 'item',
+    'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount',
+    'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department',
+    'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'delivery': 'deliveryDate',
+    'po': 'po', 'ponumber': 'po', 'pono': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
+    'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher',
+}
+
+
+def linked_file():
+    """Return (path, kind, display_name) of the linked DB file, or Nones."""
+    env = os.environ.get('FINANCE_DB_FILE')
+    if env and os.path.isfile(env):
+        kind = 'xlsx' if env.lower().endswith(('.xlsx', '.xlsm')) else 'csv'
+        return env, kind, os.path.basename(env)
+    for name, kind in (('database.xlsx', 'xlsx'), ('database.csv', 'csv')):
+        p = os.path.join(DATA_DIR, name)
+        if os.path.isfile(p):
+            return p, kind, name
+    return None, None, None
+
+
+def norm_header(h):
+    return re.sub(r'[^a-z0-9]', '', str(h or '').lower())
+
+
+def parse_amount(v):
+    if isinstance(v, bool):
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = re.sub(r'[^0-9.\-]', '', str(v or ''))
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def to_iso_date(v):
+    """Excel serial, ISO date, or dd/mm/yyyy (day-first) -> yyyy-mm-dd."""
+    if v is None or v == '':
+        return ''
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        d = datetime.datetime(1899, 12, 30) + datetime.timedelta(days=float(v))
+        return d.strftime('%Y-%m-%d')
+    s = str(v).strip()
+    m = re.match(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s)
+    if m:
+        return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    m = re.match(r'^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$', re.sub(r'\s+', '', s))
+    if m:
+        a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000
+        day, month = a, b
+        if a <= 12 and b > 12:
+            month, day = a, b
+        return f"{y:04d}-{month:02d}-{day:02d}"
+    return s
+
+
+def _col_index(letters):
+    idx = 0
+    for ch in letters.upper():
+        idx = idx * 26 + (ord(ch) - 64)
+    return idx - 1
+
+
+def read_xlsx_rows(path):
+    ns = {'m': MAIN_NS}
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        shared = []
+        if 'xl/sharedStrings.xml' in names:
+            root = ET.fromstring(z.read('xl/sharedStrings.xml'))
+            for si in root.findall('m:si', ns):
+                shared.append(''.join(t.text or '' for t in si.iter(f'{{{MAIN_NS}}}t')))
+        sheet_path = 'xl/worksheets/sheet1.xml'
+        if 'xl/workbook.xml' in names and 'xl/_rels/workbook.xml.rels' in names:
+            wb = ET.fromstring(z.read('xl/workbook.xml'))
+            rels_root = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+            rels = {rel.get('Id'): rel.get('Target') for rel in rels_root}
+            sheet_el = wb.find('.//m:sheet', ns)
+            if sheet_el is not None:
+                target = rels.get(sheet_el.get(f'{{{REL_NS}}}id') or '')
+                if target:
+                    target = target.lstrip('/')
+                    sheet_path = target if target.startswith('xl/') else 'xl/' + target
+        if sheet_path not in names:
+            raise ValueError('First sheet not found inside the workbook')
+        root = ET.fromstring(z.read(sheet_path))
+        rows = []
+        for row_el in root.iter(f'{{{MAIN_NS}}}row'):
+            arr = []
+            for c in row_el.findall('m:c', ns):
+                ref = c.get('r', '')
+                m = re.match(r'[A-Za-z]+', ref)
+                col = _col_index(m.group(0)) if m else len(arr)
+                t = c.get('t', 'n')
+                if t == 'inlineStr':
+                    val = ''.join(x.text or '' for x in c.iter(f'{{{MAIN_NS}}}t'))
+                else:
+                    v_el = c.find('m:v', ns)
+                    raw = (v_el.text or '') if v_el is not None else ''
+                    if t == 's':
+                        try:
+                            val = shared[int(raw)]
+                        except Exception:
+                            val = ''
+                    elif t == 'b':
+                        val = 'TRUE' if raw == '1' else 'FALSE'
+                    elif t == 'e':
+                        val = ''
+                    elif t == 'n':
+                        try:
+                            f = float(raw)
+                            val = int(f) if f == int(f) and abs(f) < 1e15 else f
+                        except ValueError:
+                            val = raw
+                    else:
+                        val = raw
+                while len(arr) < col:
+                    arr.append('')
+                if col == len(arr):
+                    arr.append(val)
+                else:
+                    arr[col] = val
+            rows.append(arr)
+        return rows
+
+
+def sniff_delimiter(text):
+    counts = {',': 0, ';': 0, '\t': 0, '|': 0}
+    in_q = False
+    lines = 0
+    for ch in text:
+        if lines >= 6:
+            break
+        if ch == '"':
+            in_q = not in_q
+        elif not in_q:
+            if ch in counts:
+                counts[ch] += 1
+            elif ch == '\n':
+                lines += 1
+    return max(counts, key=counts.get) if max(counts.values()) else ','
+
+
+def read_csv_rows(path):
+    with open(path, 'r', encoding='utf-8-sig', newline='') as f:
+        text = f.read()
+    reader = csv.reader(io.StringIO(text), delimiter=sniff_delimiter(text))
+    return [list(r) for r in reader]
+
+
+def find_header_row(rows):
+    best_idx, best_filled = 0, -1
+    for i, r in enumerate(rows[:10]):
+        matched = filled = 0
+        for c in r:
+            v = str(c or '').strip()
+            if v:
+                filled += 1
+            if norm_header(v) in HEADER_ALIASES:
+                matched += 1
+        if matched >= 2:
+            return i
+        if filled > best_filled:
+            best_filled, best_idx = filled, i
+    return best_idx
+
+
+def rows_to_records(rows):
+    """Return (records, header, preamble_rows) for raw sheet rows."""
+    if not rows:
+        return [], [], []
+    hi = find_header_row(rows)
+    header = [str(h or '') for h in rows[hi]]
+    preamble = rows[:hi]
+    canon = {}
+    extras = []
+    for idx, h in enumerate(header):
+        key = HEADER_ALIASES.get(norm_header(h))
+        if key and key not in canon:
+            canon[key] = idx
+        elif str(h or '').strip() != '':
+            extras.append((idx, str(h)))
+    if not any(k in canon for k in ('date', 'po', 'supplier')):
+        raise ValueError('No recognizable headers (need a date, supplier or PO column) in the linked file')
+
+    def get(r, field):
+        j = canon.get(field)
+        return r[j] if j is not None and 0 <= j < len(r) else ''
+
+    def is_label(v):
+        return re.match(r'^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$', str(v or '').strip(), re.I) is not None
+
+    records = []
+    for n, r in enumerate(rows[hi + 1:], start=1):
+        if not r or all(str(c or '').strip() == '' for c in r):
+            continue
+        rec = {
+            'id': get(r, 'id') if str(get(r, 'id') or '').strip() != '' else n,
+            'date': to_iso_date(get(r, 'date')),
+            'supplier': str(get(r, 'supplier') or '').strip(),
+            'item': str(get(r, 'item') or '').strip(),
+            'department': str(get(r, 'department') or '').strip(),
+            'amount': parse_amount(get(r, 'amount')),
+            'po': str(get(r, 'po') or '').strip(),
+            'voucher': str(get(r, 'voucher') or '').strip(),
+            'deliveryDate': to_iso_date(get(r, 'deliveryDate')),
+        }
+        for idx, name in extras:
+            rec[name] = str(r[idx] or '') if idx < len(r) else ''
+        has_date = re.match(r'^\d{4}-\d{2}-\d{2}$', rec['date']) is not None
+        if (any(is_label(c) for c in r) and rec['po'] == '' and not has_date
+                and (rec['supplier'] == '' or is_label(rec['supplier']))
+                and (rec['item'] == '' or is_label(rec['item']))):
+            rec['isSummary'] = True
+        records.append(rec)
+    return records, header, preamble
+
+
+def _num_or_blank(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return int(v) if isinstance(v, float) and v == int(v) and abs(v) < 1e15 else v
+    if v is None or str(v).strip() == '':
+        return ''
+    s = str(v).strip()
+    try:
+        f = float(s.replace(',', ''))
+        return int(f) if f == int(f) and abs(f) < 1e15 else f
+    except ValueError:
+        return s
+
+
+def records_to_rows(records, header, preamble):
+    """Map dashboard records back onto the file's own header layout."""
+    fields = [HEADER_ALIASES.get(norm_header(h)) for h in header]
+    known = {f for f in fields if f}
+    extra_names = []
+    for rec in records:
+        for k in rec.keys():
+            if k != 'isSummary' and k not in known and k not in header and k not in extra_names:
+                extra_names.append(k)
+    out = [list(r) for r in preamble]
+    out.append(list(header) + extra_names)
+    for rec in records:
+        row = []
+        for h, f in zip(header, fields):
+            if f:
+                v = rec.get(f, '')
+                if f in ('amount', 'id'):
+                    v = _num_or_blank(v)
+                else:
+                    v = '' if v is None else str(v)
+            else:
+                v = rec.get(h, '')
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    v = _num_or_blank(v)
+                else:
+                    v = '' if v is None else str(v)
+            row.append(v)
+        for name in extra_names:
+            v = rec.get(name, '')
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                v = _num_or_blank(v)
+            else:
+                v = '' if v is None else str(v)
+            row.append(v)
+        out.append(row)
+    return out
+
+
+def _col_letters(idx):
+    s = ''
+    n = idx + 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def write_xlsx(path, rows):
+    sheet_rows = []
+    for r_i, row in enumerate(rows, start=1):
+        cells = []
+        for c_i, v in enumerate(row):
+            if v == '' or v is None:
+                continue
+            ref = f"{_col_letters(c_i)}{r_i}"
+            if isinstance(v, bool):
+                cells.append(f'<c r="{ref}" t="b"><v>{1 if v else 0}</v></c>')
+            elif isinstance(v, (int, float)):
+                cells.append(f'<c r="{ref}"><v>{v!r}</v></c>')
+            else:
+                cells.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{escape(str(v))}</t></is></c>')
+        sheet_rows.append(f'<row r="{r_i}">' + ''.join(cells) + '</row>')
+    sheet_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                 + ''.join(sheet_rows) + '</sheetData></worksheet>')
+    content_types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                     '<Default Extension="xml" ContentType="application/xml"/>'
+                     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                     '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                     '</Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            '</Relationships>')
+    workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                '<sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    wb_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+               '</Relationships>')
+    tmp = path + '.tmp'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('[Content_Types].xml', content_types)
+        z.writestr('_rels/.rels', rels)
+        z.writestr('xl/workbook.xml', workbook)
+        z.writestr('xl/_rels/workbook.xml.rels', wb_rels)
+        z.writestr('xl/worksheets/sheet1.xml', sheet_xml)
+    os.replace(tmp, path)
+
+
+def write_csv(path, rows):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='') as f:
+        writer = csv.writer(f)
+        for row in rows:
+            writer.writerow(['' if v is None else v for v in row])
+    os.replace(tmp, path)
+
+
+def read_linked():
+    path, kind, name = linked_file()
+    if not path:
+        return None, None, None, [], [], []
+    rows = read_xlsx_rows(path) if kind == 'xlsx' else read_csv_rows(path)
+    records, header, preamble = rows_to_records(rows)
+    return path, kind, name, records, header, preamble
+
+
+def write_linked(records):
+    path, kind, name = linked_file()
+    if not path:
+        return None
+    rows = read_xlsx_rows(path) if kind == 'xlsx' else read_csv_rows(path)
+    _, header, preamble = rows_to_records(rows)
+    out_rows = records_to_rows(records, header, preamble)
+    if kind == 'xlsx':
+        write_xlsx(path, out_rows)
+    else:
+        write_csv(path, out_rows)
+    return name
 
 
 def read_data():
@@ -78,7 +469,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/meta":
+            _, _, name = linked_file()
+            self._send_json({"linked": name})
+            return
         if parsed.path == "/api/procurement":
+            path, _, _ = linked_file()
+            if path:
+                try:
+                    _, _, _, records, _, _ = read_linked()
+                    self._send_json(records)
+                except Exception as e:
+                    self._send_json({"error": str(e)}, status=500)
+                return
             self._send_json(read_data())
             return
         if parsed.path in ("/", "/index.html"):
@@ -108,6 +511,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(records, list):
                 self._send_json({"error": "Expected a JSON array"}, status=400)
                 return
+            path, _, _ = linked_file()
+            if path:
+                try:
+                    name = write_linked(records)
+                    self._send_json({"ok": True, "count": len(records), "linked": name})
+                except Exception as e:
+                    self._send_json({"error": str(e)}, status=500)
+                return
             write_data(records)
             self._send_json({"ok": True, "count": len(records)})
             return
@@ -123,6 +534,9 @@ def main():
         write_data([])
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"[server] Finance Database System live at http://localhost:{PORT}/  (Ctrl+C to stop)")
+    _, _, linked_name = linked_file()
+    if linked_name:
+        print(f"[server] Linked database file: {linked_name} (dashboard edits save back to it)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
