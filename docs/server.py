@@ -66,14 +66,14 @@ REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 HEADER_ALIASES = {
     'id': 'id', 'no': 'id', 'recordid': 'id', 'recordno': 'id', 'entryno': 'id',
-    'date': 'date', 'entrydate': 'date', 'transactiondate': 'date', 'txndate': 'date', 'postingdate': 'date', 'invoicedate': 'date',
-    'supplier': 'supplier', 'suppliername': 'supplier', 'vendor': 'supplier', 'vendorname': 'supplier', 'payee': 'supplier',
-    'item': 'item', 'descriptionitem': 'item', 'itemdescription': 'item', 'description': 'item', 'items': 'item', 'itemname': 'item', 'productname': 'item', 'product': 'item', 'particulars': 'item',
-    'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount',
-    'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department',
-    'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'delivery': 'deliveryDate',
-    'po': 'po', 'ponumber': 'po', 'pono': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
-    'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher',
+    'date': 'date', 'entrydate': 'date', 'transactiondate': 'date', 'txndate': 'date', 'postingdate': 'date', 'invoicedate': 'date', 'dateddmmyyyy': 'date', 'tarikh': 'date',
+    'supplier': 'supplier', 'suppliername': 'supplier', 'vendor': 'supplier', 'vendorname': 'supplier', 'payee': 'supplier', 'pembekal': 'supplier', 'namapembekal': 'supplier', 'companyname': 'supplier',
+    'item': 'item', 'descriptionitem': 'item', 'itemdescription': 'item', 'description': 'item', 'items': 'item', 'itemname': 'item', 'productname': 'item', 'product': 'item', 'particulars': 'item', 'perihal': 'item', 'keterangan': 'item', 'butiran': 'item',
+    'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount', 'amaun': 'amount', 'amaunrm': 'amount',
+    'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department', 'jabatan': 'department', 'bahagian': 'department',
+    'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
+    'po': 'po', 'ponumber': 'po', 'pono': 'po', 'nopo': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
+    'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher',
 }
 
 
@@ -81,13 +81,35 @@ def linked_file():
     """Return (path, kind, display_name) of the linked DB file, or Nones."""
     env = os.environ.get('FINANCE_DB_FILE')
     if env and os.path.isfile(env):
-        kind = 'xlsx' if env.lower().endswith(('.xlsx', '.xlsm')) else 'csv'
+        low = env.lower()
+        if low.endswith('.xls') and not low.endswith('.xlsx'):
+            return None, None, None  # legacy format — linked_warning() explains
+        kind = 'xlsx' if low.endswith(('.xlsx', '.xlsm')) else 'csv'
         return env, kind, os.path.basename(env)
-    for name, kind in (('database.xlsx', 'xlsx'), ('database.csv', 'csv')):
+    for name, kind in (('database.xlsx', 'xlsx'), ('database.xlsm', 'xlsx'), ('database.csv', 'csv')):
         p = os.path.join(DATA_DIR, name)
         if os.path.isfile(p):
             return p, kind, name
     return None, None, None
+
+
+def linked_warning():
+    """Human-readable reason no linked file is usable, or None."""
+    env = os.environ.get('FINANCE_DB_FILE')
+    if env:
+        if not os.path.isfile(env):
+            return ('FINANCE_DB_FILE is set to "%s" but that file does not exist. '
+                    'Fix the path or remove the variable.') % env
+        if env.lower().endswith('.xls') and not env.lower().endswith('.xlsx'):
+            return ('"%s" is the old .xls format, which cannot be read. In Excel use '
+                    'File > Save As > Excel Workbook (.xlsx), then link the .xlsx file.'
+                    ) % os.path.basename(env)
+        return None
+    if os.path.isfile(os.path.join(DATA_DIR, 'database.xls')):
+        return ('Found database.xls in docs/data, but the old .xls format cannot be read. '
+                'In Excel use File > Save As > Excel Workbook (.xlsx), then replace it '
+                'with database.xlsx.')
+    return None
 
 
 def linked_sheet_names():
@@ -256,7 +278,7 @@ def read_csv_rows(path):
 
 def find_header_row(rows):
     best_idx, best_filled = 0, -1
-    for i, r in enumerate(rows[:10]):
+    for i, r in enumerate(rows[:25]):
         matched = filled = 0
         for c in r:
             v = str(c or '').strip()
@@ -536,10 +558,13 @@ def write_data(records):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send_json(self, payload, status=200):
+    def _send_json(self, payload, status=200, extra_headers=None):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -563,17 +588,39 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/meta":
             _, kind, name = linked_file()
-            self._send_json({"linked": name, "kind": kind, "sheets": linked_sheet_names() if name else []})
+            warning = None if name else linked_warning()
+            self._send_json({"linked": name, "kind": kind,
+                             "sheets": linked_sheet_names() if name else [],
+                             "warning": warning, "dataDir": DATA_DIR})
             return
         if parsed.path == "/api/procurement":
-            path, _, _ = linked_file()
+            path, kind, _ = linked_file()
             if path:
                 sheet = parse_qs(parsed.query).get('sheet', [None])[0]
+                sheets = linked_sheet_names() if kind == 'xlsx' else []
                 try:
                     _, _, _, records, _, _ = read_linked(sheet)
-                    self._send_json(records)
-                except Exception as e:
-                    self._send_json({"error": str(e)}, status=500)
+                    actual = (sheet if sheet in sheets else sheets[0]) if sheets else None
+                except Exception as first_err:
+                    # Requested/default sheet has no recognizable data
+                    # (e.g. a cover/summary tab first): fall back to the
+                    # first sheet that does, and tell the client via header
+                    # so its saves follow the sheet actually read.
+                    records, actual = None, None
+                    for alt in sheets:
+                        if alt == sheet:
+                            continue
+                        try:
+                            _, _, _, records, _, _ = read_linked(alt)
+                            actual = alt
+                            break
+                        except Exception:
+                            continue
+                    if records is None:
+                        self._send_json({"error": str(first_err)}, status=500)
+                        return
+                headers = {'X-Linked-Sheet': actual} if actual else None
+                self._send_json(records, extra_headers=headers)
                 return
             self._send_json(read_data())
             return

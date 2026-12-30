@@ -818,6 +818,28 @@
       const s = String(v ?? '');
       return /^[=+\-@\t\r]/.test(s) || /^\s*[=+\-@]/.test(s) ? "'" + s : s;
     }
+    // Canonical alias map: any of these header names (case, spaces and
+    // punctuation ignored) map to the dashboard's canonical fields, so sheets
+    // using TOTAL / PO NUMBER / VOUCHER NUMBER etc. work out of the box.
+    const HEADER_ALIASES = {
+      id: 'id', no: 'id', recordid: 'id', recordno: 'id', entryno: 'id',
+      date: 'date', entrydate: 'date', transactiondate: 'date', txndate: 'date', postingdate: 'date', invoicedate: 'date',
+      supplier: 'supplier', suppliername: 'supplier', vendor: 'supplier', vendorname: 'supplier', payee: 'supplier',
+      item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item', items: 'item', itemname: 'item', productname: 'item', product: 'item', particulars: 'item',
+      amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount', totalamount: 'amount', amountdue: 'amount', netamount: 'amount', grandtotal: 'amount',
+      department: 'department', dept: 'department', departmentname: 'department', division: 'department',
+      deliverydate: 'deliveryDate', deliverdate: 'deliveryDate', receivedate: 'deliveryDate', delivery: 'deliveryDate',
+      po: 'po', ponumber: 'po', pono: 'po', purchaseorder: 'po', purchaseorderno: 'po', purchaseordernumber: 'po', ordeno: 'po',
+      voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher', voucherref: 'voucher', pvno: 'voucher',
+      dateddmmyyyy: 'date', tarikh: 'date', pembekal: 'supplier', namapembekal: 'supplier', companyname: 'supplier',
+      perihal: 'item', keterangan: 'item', butiran: 'item', amaun: 'amount', amaunrm: 'amount',
+      jabatan: 'department', bahagian: 'department', receiveddate: 'deliveryDate',
+      tarikhserahan: 'deliveryDate', tarikhpenghantaran: 'deliveryDate', tarikhterima: 'deliveryDate',
+      nopo: 'po', pv: 'voucher'
+    };
+
+    const normHeader = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
     // Find the real header row: exported reports often have title /
     // company rows above the headers. Returns the index of the first
     // row (within the first 10) with >= 2 recognized headers, else the
@@ -1173,12 +1195,21 @@
         const metaRes = await fetch('/api/meta', { cache: 'no-store' });
         if (metaRes.ok) {
           const meta = await metaRes.json();
+          if (meta && meta.warning) {
+            console.warn('Linked database warning:', meta.warning);
+            showToast(meta.warning);
+          }
           if (meta && meta.linked) {
             linkedKind = meta.kind || '';
             linkedSheets = Array.isArray(meta.sheets) ? meta.sheets : [];
             linkedSheetName = chooseLinkedSheet(linkedSheets, localStorage.getItem('pv_linked_sheet'), new Date().getFullYear());
             const res = await fetch('/api/procurement' + (linkedSheetName ? '?sheet=' + encodeURIComponent(linkedSheetName) : ''), { cache: 'no-store' });
             if (res.ok) {
+              const actualSheet = res.headers.get('X-Linked-Sheet');
+              if (actualSheet && actualSheet !== linkedSheetName) {
+                linkedSheetName = actualSheet;
+                try { localStorage.setItem('pv_linked_sheet', actualSheet); } catch (e) { /* ignore */ }
+              }
               procurementData = normalizeRecords(await res.json());
               importedCsvActive = false;
               linkedFileName = meta.linked;
@@ -1186,7 +1217,9 @@
               setDataSourceState('linked', meta.linked);
               return;
             }
-            console.warn('Linked file load failed — falling back to other sources');
+            const errText = await res.text().catch(() => '');
+            console.warn('Linked file load failed:', res.status, errText);
+            showToast('Could not read records from ' + meta.linked + ' — check that the sheet has a recognizable header row (Date / Supplier / PO columns).');
           }
         }
       } catch (e) { /* no local server (static hosting) — continue below */ }
@@ -1422,6 +1455,10 @@
         console.warn('Persist skipped (no API present):', e);
       }
     }
+    // ---- Edit / Delete transactions ----
+    let activeEditId = null;
+    let pendingDeleteId = null;
+
     function openEditModal(id) {
       const row = procurementData.find(r => String(r.id) === String(id));
       if (!row) return;
@@ -2292,6 +2329,11 @@
       try {
         const res = await fetch('/api/procurement?sheet=' + encodeURIComponent(linkedSheetName), { cache: 'no-store' });
         if (!res.ok) throw new Error('sheet load failed: ' + res.status);
+        const actualSheet = res.headers.get('X-Linked-Sheet');
+        if (actualSheet && actualSheet !== linkedSheetName) {
+          linkedSheetName = actualSheet;
+          try { localStorage.setItem('pv_linked_sheet', actualSheet); } catch (e) { /* ignore */ }
+        }
         procurementData = normalizeRecords(await res.json());
         importedCsvActive = false;
         lastSyncedAt = new Date();
