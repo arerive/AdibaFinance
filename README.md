@@ -52,6 +52,13 @@ http://localhost:8000/ automatically. Double-clicking again just
 reopens the browser. Stop it anytime with `docs/stop-site.bat`
 (Windows) or `./docs/stop-site.sh`.
 
+**New PC?** Python 3 is installed automatically: `open-site.vbs`
+hands over to **`docs/open-site.bat`**, which detects the missing
+Python, installs it (via winget, falling back to the official
+python.org installer — per-user, no admin needed), then starts
+the site. On macOS, `open-site.sh` triggers Apple's Python
+installer prompt.
+
 Manual alternative:
 
 ```sh
