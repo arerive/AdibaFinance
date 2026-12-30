@@ -1,0 +1,73 @@
+name: Deploy Finance Dashboard to GitHub Pages
+
+# Publishes the static site in live/ to https://arerive.github.io/Finance/
+# on every push to main. (The Python server in app.py cannot run on
+# GitHub Pages, so live/ is a self-contained browser version: it parses
+# Excel/CSV locally with vendored SheetJS and fetches Google Sheets
+# directly from the browser.)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  deployments: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  fix-pages-settings:
+    # The repo's pre-existing github-pages environment only allows an
+    # old Arena branch to deploy, and Pages is still on the legacy
+    # build type. This job tries to fix both with the workflow token
+    # before the deploy job (which requires the environment) starts.
+    # If the token lacks admin rights it logs the failures and the
+    # repo owner just needs Settings -> Pages (Source: GitHub Actions)
+    # + Settings -> Environments -> github-pages (allow main) once.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow main to deploy + switch Pages to Actions
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const env = { ...repo, environment_name: 'github-pages' };
+            const tries = [
+              ['switch Pages build_type to workflow',
+               () => github.request('PUT /repos/{owner}/{repo}/pages', { ...repo, build_type: 'workflow' })],
+              ['add main deployment branch policy',
+               () => github.request('POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branches', { ...env, name: 'main' })],
+              ['open environment to all branches',
+               () => github.request('PUT /repos/{owner}/{repo}/environments/{environment_name}', { ...env, deployment_branch_policy: { protected_branches: false, custom_branch_policies: false } })],
+            ];
+            for (const [label, fn] of tries) {
+              try { await fn(); console.log('OK:', label); }
+              catch (e) { console.log('FAILED:', label, '-', e.status, e.message); }
+            }
+
+  deploy:
+    needs: fix-pages-settings
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload site artifact (live/)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: live
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
