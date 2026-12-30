@@ -5,18 +5,21 @@ Serves the static dashboard, transactions and suppliers pages, and
 exposes a tiny JSON API so the UI reads and writes *real* data:
 
     GET  /                      -> index.html
-    GET  /api/meta              -> {"linked": "database.xlsx" | null}
-    GET  /api/procurement       -> list of records (JSON array)
-    POST /api/procurement       -> replace all records (JSON array body)
+    GET  /api/meta              -> {"linked": name|null, "sheets": [...]}
+    GET  /api/procurement[?sheet=NAME] -> records of that sheet (JSON array)
+    POST /api/procurement[?sheet=NAME] -> replace records of that sheet
 
 LINKED DATABASE FILE (two-way Excel/CSV sync):
 Copy your existing Excel database to docs/data/database.xlsx
 (or a .csv to docs/data/database.csv) and the dashboard loads from
 it; Add/Edit inside the dashboard saves straight back into that
 same file (headers, column order, extra columns and any title
-rows are preserved). Without a linked file, records are stored in
-docs/data/procurement.json as before. Set env FINANCE_DB_FILE to a
-full path to link a file stored elsewhere.
+rows are preserved). If the workbook has several sheets (e.g. one
+tab per year), the dashboard shows a tab per sheet and edits save
+to the selected sheet — other sheets are left untouched. Without
+a linked file, records are stored in docs/data/procurement.json
+as before. Set env FINANCE_DB_FILE to a full path to link a file
+stored elsewhere.
 
 Run:  python server.py        (from this docs folder)
 Then open http://localhost:8000/
@@ -33,7 +36,7 @@ import os
 import re
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
@@ -87,6 +90,17 @@ def linked_file():
     return None, None, None
 
 
+def linked_sheet_names():
+    """Sheet/tab names of the linked workbook ([] for csv / no file)."""
+    path, kind, _ = linked_file()
+    if not path or kind != 'xlsx':
+        return []
+    try:
+        return [name for name, _ in xlsx_sheet_map(path)]
+    except Exception:
+        return []
+
+
 def norm_header(h):
     return re.sub(r'[^a-z0-9]', '', str(h or '').lower())
 
@@ -133,7 +147,37 @@ def _col_index(letters):
     return idx - 1
 
 
-def read_xlsx_rows(path):
+def xlsx_sheet_map(path):
+    """[(sheet_name, part_path)] in workbook order."""
+    ns = {'m': MAIN_NS}
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        if 'xl/workbook.xml' not in names:
+            return [('Sheet1', 'xl/worksheets/sheet1.xml')]
+        wb = ET.fromstring(z.read('xl/workbook.xml'))
+        rels = {}
+        if 'xl/_rels/workbook.xml.rels' in names:
+            rels_root = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+            rels = {rel.get('Id'): rel.get('Target') for rel in rels_root}
+        sheets = []
+        for i, sheet_el in enumerate(wb.findall('.//m:sheet', ns), start=1):
+            name = sheet_el.get('name') or f'Sheet{i}'
+            target = (rels.get(sheet_el.get(f'{{{REL_NS}}}id') or '') or '').lstrip('/')
+            part = target if target.startswith('xl/') else 'xl/' + target if target else f'xl/worksheets/sheet{i}.xml'
+            sheets.append((name, part))
+        return sheets or [('Sheet1', 'xl/worksheets/sheet1.xml')]
+
+
+def _resolve_sheet(sheets, sheet_name):
+    """(name, part) for sheet_name if present, else the first sheet."""
+    if sheet_name:
+        for n, p in sheets:
+            if n == sheet_name:
+                return n, p
+    return sheets[0] if sheets else (None, None)
+
+
+def read_xlsx_rows(path, sheet_name=None):
     ns = {'m': MAIN_NS}
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
@@ -142,19 +186,9 @@ def read_xlsx_rows(path):
             root = ET.fromstring(z.read('xl/sharedStrings.xml'))
             for si in root.findall('m:si', ns):
                 shared.append(''.join(t.text or '' for t in si.iter(f'{{{MAIN_NS}}}t')))
-        sheet_path = 'xl/worksheets/sheet1.xml'
-        if 'xl/workbook.xml' in names and 'xl/_rels/workbook.xml.rels' in names:
-            wb = ET.fromstring(z.read('xl/workbook.xml'))
-            rels_root = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
-            rels = {rel.get('Id'): rel.get('Target') for rel in rels_root}
-            sheet_el = wb.find('.//m:sheet', ns)
-            if sheet_el is not None:
-                target = rels.get(sheet_el.get(f'{{{REL_NS}}}id') or '')
-                if target:
-                    target = target.lstrip('/')
-                    sheet_path = target if target.startswith('xl/') else 'xl/' + target
-        if sheet_path not in names:
-            raise ValueError('First sheet not found inside the workbook')
+        _, sheet_path = _resolve_sheet(xlsx_sheet_map(path), sheet_name)
+        if not sheet_path or sheet_path not in names:
+            raise ValueError('Sheet not found inside the workbook')
         root = ET.fromstring(z.read(sheet_path))
         rows = []
         for row_el in root.iter(f'{{{MAIN_NS}}}row'):
@@ -350,7 +384,7 @@ def _col_letters(idx):
     return s
 
 
-def write_xlsx(path, rows):
+def build_sheet_xml(rows):
     sheet_rows = []
     for r_i, row in enumerate(rows, start=1):
         cells = []
@@ -365,35 +399,25 @@ def write_xlsx(path, rows):
             else:
                 cells.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{escape(str(v))}</t></is></c>')
         sheet_rows.append(f'<row r="{r_i}">' + ''.join(cells) + '</row>')
-    sheet_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
-                 + ''.join(sheet_rows) + '</sheetData></worksheet>')
-    content_types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                     '<Default Extension="xml" ContentType="application/xml"/>'
-                     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                     '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                     '</Types>')
-    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-            '</Relationships>')
-    workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
-                '<sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>')
-    wb_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-               '</Relationships>')
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            + ''.join(sheet_rows) + '</sheetData></worksheet>')
+
+
+def write_xlsx_sheet(path, sheet_name, rows):
+    """Replace one sheet's data; every other part/sheet byte-identical."""
+    _, part = _resolve_sheet(xlsx_sheet_map(path), sheet_name)
+    if not part:
+        raise ValueError('Sheet not found inside the workbook')
+    sheet_xml = build_sheet_xml(rows)
+    with zipfile.ZipFile(path, 'r') as zin:
+        order = zin.namelist()
+        entries = {n: zin.read(n) for n in order}
+    entries[part] = sheet_xml.encode('utf-8')
     tmp = path + '.tmp'
-    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('[Content_Types].xml', content_types)
-        z.writestr('_rels/.rels', rels)
-        z.writestr('xl/workbook.xml', workbook)
-        z.writestr('xl/_rels/workbook.xml.rels', wb_rels)
-        z.writestr('xl/worksheets/sheet1.xml', sheet_xml)
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for n in order:
+            zout.writestr(n, entries[n])
     os.replace(tmp, path)
 
 
@@ -406,26 +430,27 @@ def write_csv(path, rows):
     os.replace(tmp, path)
 
 
-def read_linked():
+def read_linked(sheet_name=None):
     path, kind, name = linked_file()
     if not path:
         return None, None, None, [], [], []
-    rows = read_xlsx_rows(path) if kind == 'xlsx' else read_csv_rows(path)
+    rows = read_xlsx_rows(path, sheet_name) if kind == 'xlsx' else read_csv_rows(path)
     records, header, preamble = rows_to_records(rows)
     return path, kind, name, records, header, preamble
 
 
-def write_linked(records):
+def write_linked(records, sheet_name=None):
     path, kind, name = linked_file()
     if not path:
         return None
-    rows = read_xlsx_rows(path) if kind == 'xlsx' else read_csv_rows(path)
-    _, header, preamble = rows_to_records(rows)
-    out_rows = records_to_rows(records, header, preamble)
     if kind == 'xlsx':
-        write_xlsx(path, out_rows)
+        rows = read_xlsx_rows(path, sheet_name)
+        _, header, preamble = rows_to_records(rows)
+        write_xlsx_sheet(path, sheet_name, records_to_rows(records, header, preamble))
     else:
-        write_csv(path, out_rows)
+        rows = read_csv_rows(path)
+        _, header, preamble = rows_to_records(rows)
+        write_csv(path, records_to_rows(records, header, preamble))
     return name
 
 
@@ -471,13 +496,14 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/meta":
             _, _, name = linked_file()
-            self._send_json({"linked": name})
+            self._send_json({"linked": name, "sheets": linked_sheet_names() if name else []})
             return
         if parsed.path == "/api/procurement":
             path, _, _ = linked_file()
             if path:
+                sheet = parse_qs(parsed.query).get('sheet', [None])[0]
                 try:
-                    _, _, _, records, _, _ = read_linked()
+                    _, _, _, records, _, _ = read_linked(sheet)
                     self._send_json(records)
                 except Exception as e:
                     self._send_json({"error": str(e)}, status=500)
@@ -513,8 +539,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             path, _, _ = linked_file()
             if path:
+                sheet = parse_qs(parsed.query).get('sheet', [None])[0]
                 try:
-                    name = write_linked(records)
+                    name = write_linked(records, sheet)
                     self._send_json({"ok": True, "count": len(records), "linked": name})
                 except Exception as e:
                     self._send_json({"error": str(e)}, status=500)
@@ -536,7 +563,9 @@ def main():
     print(f"[server] Finance Database System live at http://localhost:{PORT}/  (Ctrl+C to stop)")
     _, _, linked_name = linked_file()
     if linked_name:
-        print(f"[server] Linked database file: {linked_name} (dashboard edits save back to it)")
+        sheets = linked_sheet_names()
+        extra = f" — sheets/tabs: {', '.join(sheets)}" if len(sheets) > 1 else ""
+        print(f"[server] Linked database file: {linked_name}{extra} (dashboard edits save back to it)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

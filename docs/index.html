@@ -477,6 +477,8 @@
 
 
 
+      <div id="yearTabs" class="hidden flex-wrap items-center gap-2 px-5 py-3 border-b border-gray-100 bg-gray-50"></div>
+
       <div class="overflow-hidden">
 
         <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
@@ -900,6 +902,9 @@
     let importedCsvActive = false;
     let importedCsvName = '';
     let linkedFileName = ''; // name of the linked Excel/CSV file on the localhost server, if any
+    let linkedSheets = []; // sheet/tab names of a linked workbook (e.g. years)
+    let linkedSheetName = ''; // currently open linked sheet/tab
+    let yearTabFilter = 'ALL'; // year-tab filter for non-linked sources
 
 
 
@@ -1321,7 +1326,7 @@
         csv:    { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '🔒',
                   text: 'Loaded from imported file “' + (detail || importedCsvName || 'CSV') + '” (browser only, not uploaded) · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         linked: { cls: 'border-teal-200 bg-teal-50 text-teal-900', icon: '📗',
-                  text: 'Loaded from linked file “' + (detail || linkedFileName || 'database.xlsx') + '” — edits in the dashboard save back to this file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
+                  text: 'Loaded from linked file “' + (linkedFileName || detail || 'database.xlsx') + '”' + (linkedSheetName ? ' · tab “' + linkedSheetName + '”' : '') + ' — edits in the dashboard save back to this file · ' + n + ' records · ' + formatRM(total) + ' total' + time },
         empty:  { cls: 'border-amber-200 bg-amber-50 text-amber-900', icon: '⚠️',
                   text: 'No data loaded — connect your Google Sheet with “Connect Google Drive” (top right) or import a CSV file with “Import CSV”.' },
         error:  { cls: 'border-red-200 bg-red-50 text-red-700', icon: '⛔',
@@ -1345,6 +1350,8 @@
           procurementData = normalizeRecords(records);
           importedCsvActive = false;
           linkedFileName = '';
+          linkedSheets = [];
+          linkedSheetName = '';
           lastSyncedAt = new Date();
           setDataSourceState('sheet');
           return;
@@ -1363,7 +1370,9 @@
         if (metaRes.ok) {
           const meta = await metaRes.json();
           if (meta && meta.linked) {
-            const res = await fetch('/api/procurement', { cache: 'no-store' });
+            linkedSheets = Array.isArray(meta.sheets) ? meta.sheets : [];
+            linkedSheetName = chooseLinkedSheet(linkedSheets, localStorage.getItem('pv_linked_sheet'), new Date().getFullYear());
+            const res = await fetch('/api/procurement' + (linkedSheetName ? '?sheet=' + encodeURIComponent(linkedSheetName) : ''), { cache: 'no-store' });
             if (res.ok) {
               procurementData = normalizeRecords(await res.json());
               importedCsvActive = false;
@@ -1383,6 +1392,8 @@
         procurementData = normalizeRecords(cachedCsv.records);
         importedCsvActive = true;
         linkedFileName = '';
+        linkedSheets = [];
+        linkedSheetName = '';
         importedCsvName = cachedCsv.name;
         lastSyncedAt = new Date();
         setDataSourceState('csv', cachedCsv.name);
@@ -1753,12 +1764,12 @@
         // Linked Excel/CSV file on the localhost server: write the
         // dashboard records straight back into that file.
         try {
-          const res = await fetch('/api/procurement', {
+          const res = await fetch('/api/procurement' + (linkedSheetName ? '?sheet=' + encodeURIComponent(linkedSheetName) : ''), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(procurementData)
           });
-          if (res.ok) showToast('Saved to ' + linkedFileName);
+          if (res.ok) showToast('Saved to ' + linkedFileName + (linkedSheetName ? ' · ' + linkedSheetName : ''));
           else showToast('Save to ' + linkedFileName + ' failed — see console');
         } catch (e) {
           console.warn('Linked-file save failed:', e);
@@ -2156,6 +2167,8 @@
         if (row.isSummary) return false; // grand-total rows are not transactions
 
         if (monthVal !== 'ALL' && getMonthYear(row.date) !== monthVal) return false;
+
+        if (!linkedSheets.length && !recordMatchesYearTab(row, yearTabFilter)) return false;
 
         if (supplierVal !== 'ALL' && row.supplier !== supplierVal) return false;
 
@@ -2574,6 +2587,28 @@
         return `<td data-label="${escapeHtml(c.label)}" class="px-2.5 py-2.5 text-gray-700 break-words">${v == null ? '' : escapeHtml(String(v))}</td>`;
       }).join('');
     }
+    // Distinct years present in record dates (newest first).
+    function collectRecordYears(records) {
+      const years = new Set();
+      (records || []).forEach(r => {
+        const m = String((r && r.date) || '').match(/^(\d{4})/);
+        if (m) years.add(m[1]);
+      });
+      return [...years].sort().reverse();
+    }
+    function recordMatchesYearTab(row, tab) {
+      if (!tab || tab === 'ALL') return true;
+      const m = String((row && row.date) || '').match(/^(\d{4})/);
+      return !!m && m[1] === tab;
+    }
+    // Linked workbook tab to open: saved choice, else the tab naming
+    // the current year, else the first tab.
+    function chooseLinkedSheet(sheets, saved, currentYear) {
+      if (!sheets || !sheets.length) return '';
+      if (saved && sheets.includes(saved)) return saved;
+      const byYear = sheets.find(s => String(s).includes(String(currentYear)));
+      return byYear || sheets[0];
+    }
     /* === DYNAMIC TABLE HEADER END === */
 
 
@@ -2663,6 +2698,65 @@
 
 
 
+    // Year tabs: linked workbooks switch sheet (data really changes,
+    // saves follow the tab); other sources filter loaded records by year.
+    function renderYearTabs() {
+      const wrap = document.getElementById('yearTabs');
+      if (!wrap) return;
+      let tabs = [];
+      if (linkedSheets.length) {
+        tabs = linkedSheets.map(s => ({ id: s, label: s, active: s === linkedSheetName }));
+      } else {
+        const years = collectRecordYears(procurementData.filter(r => !r.isSummary));
+        if (years.length > 1) {
+          tabs = [{ id: 'ALL', label: 'All Years', active: yearTabFilter === 'ALL' }]
+            .concat(years.map(y => ({ id: y, label: y, active: yearTabFilter === y })));
+        }
+      }
+      if (tabs.length <= 1) {
+        wrap.innerHTML = '';
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
+      wrap.innerHTML = '<span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mr-1">Year</span>' + tabs.map(t =>
+        `<button data-year-tab="${escapeHtml(t.id)}" class="px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${t.active ? 'bg-brandTeal text-white shadow' : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'}">${escapeHtml(t.label)}</button>`
+      ).join('');
+    }
+
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest ? e.target.closest('[data-year-tab]') : null;
+      if (!b) return;
+      const id = b.getAttribute('data-year-tab');
+      if (linkedSheets.length) {
+        if (id === linkedSheetName) return;
+        linkedSheetName = id;
+        try { localStorage.setItem('pv_linked_sheet', id); } catch (err) { /* ignore */ }
+        reloadLinkedSheet();
+      } else {
+        yearTabFilter = id;
+        renderDashboard();
+      }
+    });
+
+    async function reloadLinkedSheet() {
+      try {
+        const res = await fetch('/api/procurement?sheet=' + encodeURIComponent(linkedSheetName), { cache: 'no-store' });
+        if (!res.ok) throw new Error('sheet load failed: ' + res.status);
+        procurementData = normalizeRecords(await res.json());
+        importedCsvActive = false;
+        lastSyncedAt = new Date();
+        setDataSourceState('linked', linkedFileName);
+        populateFilters();
+        renderDashboard();
+      } catch (err) {
+        console.warn('Linked sheet load failed:', err);
+        showToast('Could not load tab “' + linkedSheetName + '”');
+      }
+    }
+
     // Master Render
 
     function renderDashboard() {
@@ -2674,6 +2768,8 @@
       updateCharts(filtered);
 
       updateTable(filtered);
+
+      renderYearTabs();
 
     }
 
