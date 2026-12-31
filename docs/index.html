@@ -505,17 +505,18 @@
 
         <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
 
-          <colgroup>
+          <colgroup id="transactionsColgroup">
             <col style="width:5%" />
+            <col style="width:7%" />
             <col style="width:8%" />
-            <col style="width:9%" />
+            <col style="width:14%" />
             <col style="width:15%" />
-            <col style="width:16%" />
-            <col style="width:10%" />
+            <col style="width:9%" />
+            <col style="width:9%" />
             <col style="width:11%" />
-            <col style="width:10%" />
-            <col style="width:8%" />
-            <col style="width:8%" />
+            <col style="width:9%" />
+            <col style="width:7%" />
+            <col style="width:6%" />
           </colgroup>
 
           <thead id="transactionsHead" class="bg-gray-50">
@@ -1418,7 +1419,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r7';
+      text.textContent = s.text + ' · build r8';
       banner.classList.remove('hidden');
     }
 
@@ -2668,6 +2669,17 @@
       const visible = rows.slice(0, VISIBLE_ROWS);
       const columns = buildTableColumns(procurementData);
       document.getElementById('transactionsHead').innerHTML = tableHeaderRowHtml(columns);
+
+      // Keep column widths in sync with the rendered columns (incl. any
+      // extra columns): with table-fixed, columns beyond the colgroup
+      // count collapse to zero width (Delivery Date disappeared that way).
+      const colgroup = document.getElementById('transactionsColgroup');
+      if (colgroup) {
+        const widths = { id: 5, __actions: 7, date: 8, supplier: 14, item: 15, department: 9, accountCode: 9, amount: 11, po: 9, voucher: 7, deliveryDate: 6 };
+        const raws = columns.map(c => widths[c.key] || 9);
+        const sumW = raws.reduce((a, b) => a + b, 0) || 1;
+        colgroup.innerHTML = raws.map(w => `<col style="width:${(w / sumW * 100).toFixed(2)}%" />`).join('');
+      }
 
 
       document.getElementById('tableCountBadge').textContent = rows.length > VISIBLE_ROWS
