@@ -75,6 +75,7 @@ HEADER_ALIASES = {
     'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount', 'amaun': 'amount', 'amaunrm': 'amount', 'jumlahrm': 'amount', 'jumlahbayaran': 'amount',
     'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department', 'jabatan': 'department', 'bahagian': 'department',
     'accountcode': 'accountCode', 'acccode': 'accountCode', 'accountno': 'accountCode', 'accountnumber': 'accountCode', 'glcode': 'accountCode', 'kodakaun': 'accountCode', 'account': 'accountCode',
+    'code': 'accountCode', 'accno': 'accountCode', 'coa': 'accountCode', 'accountid': 'accountCode', 'accountref': 'accountCode', 'acc': 'accountCode', 'ac': 'accountCode', 'acno': 'accountCode', 'acnumber': 'accountCode', 'akaun': 'accountCode', 'noakaun': 'accountCode', 'glaccount': 'accountCode',
     'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
     'po': 'po', 'ponumber': 'po', 'pono': 'po', 'nopo': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
     'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher', 'nobaucer': 'voucher', 'baucer': 'voucher',
@@ -485,8 +486,15 @@ def rows_to_records(rows):
     preamble = rows[:hi]
     canon = {}
     extras = []
+    _ACC_FUZZY = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'}
     for idx, h in enumerate(header):
         key = HEADER_ALIASES.get(norm_header(h))
+        if not key and 'accountCode' not in canon:
+            # Fuzzy account-code header ("ACC. CODE", "Account Code (GL)",
+            # "Kod Akaun ..."): take values from the sheet as accountCode.
+            n = norm_header(h)
+            if n in _ACC_FUZZY or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n):
+                key = 'accountCode'
         if key and key not in canon:
             canon[key] = idx
         elif str(h or '').strip() != '':
@@ -640,14 +648,23 @@ def _num_or_blank(v):
 
 def records_to_rows(records, header, preamble):
     """Map dashboard records back onto the file's own header layout."""
+    _ACC_KEYS = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'}
+    def _is_acc_key(k):
+        n = norm_header(k)
+        return n in _ACC_KEYS or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n)
     fields = [HEADER_ALIASES.get(norm_header(h)) for h in header]
+    if 'accountCode' not in fields:
+        for j, h in enumerate(header):
+            n = norm_header(h)
+            if n in _ACC_KEYS or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n):
+                fields[j] = 'accountCode'
+                break
     known = {f for f in fields if f}
-    _ACC_KEYS = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account'}
     extra_names = []
     for rec in records:
         for k in rec.keys():
             if (k != 'isSummary' and k not in known and k not in header and k not in extra_names
-                    and not (norm_header(k) in _ACC_KEYS and 'accountCode' in known)):
+                    and not (_is_acc_key(k) and 'accountCode' in known)):
                 extra_names.append(k)
     out = [list(r) for r in preamble]
     out.append(list(header) + extra_names)
@@ -659,7 +676,7 @@ def records_to_rows(records, header, preamble):
                 if (v == '' or v is None) and f == 'accountCode':
                     # Older saves may carry the legacy "ACCOUNT CODE" key.
                     for k in rec.keys():
-                        if norm_header(k) in _ACC_KEYS and str(rec.get(k) or '') != '':
+                        if _is_acc_key(k) and str(rec.get(k) or '') != '':
                             v = rec[k]
                             break
                 if f in ('amount', 'id'):

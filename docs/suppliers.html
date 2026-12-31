@@ -175,6 +175,13 @@
         if (key && canonIdx[key] == null) canonIdx[key] = idx;
       });
       if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return [];
+      // Fuzzy account-code column ("ACC. CODE", "GL Code", "Code", "CoA",
+      // "Account Code (GL)", ...): take its values from the sheet as
+      // accountCode when no exact alias matched.
+      if (canonIdx.accountCode == null) {
+        const accIdx = headerRow.findIndex(h => { const n = normHeader(h); return ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'].includes(n) || (n.includes('account') && n.includes('code')) || (n.includes('akaun') && n.includes('kod')); });
+        if (accIdx >= 0 && !Object.values(canonIdx).includes(accIdx)) canonIdx.accountCode = accIdx;
+      }
       // TOTAL/footer labels: punctuation/currency stripped, so "TOTAL (RM)",
       // "GRAND TOTAL:", "TOTAL AMOUNT FOR 2026", "JUMLAH SEMUA" and the suffix
       // form "AMOUNT TOTAL" all count, while real items such as "Total car
@@ -245,7 +252,8 @@
       return out;
     }
 
-    const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account'];
+    const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'];
+    const isAccountCodeKey = (k) => { const n = normHeader(k); return ACCOUNT_CODE_KEYS.includes(n) || (n.includes('account') && n.includes('code')) || (n.includes('akaun') && n.includes('kod')); };
 
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
@@ -267,10 +275,10 @@
         // Canonicalise legacy account-code keys (e.g. "ACCOUNT CODE" saved
         // by an older parser) into rec.accountCode.
         if (!rec.accountCode) {
-          const k = Object.keys(r).find(k => ACCOUNT_CODE_KEYS.includes(normHeader(k)) && String(r[k] == null ? '' : r[k]) !== '');
+          const k = Object.keys(r).find(k => isAccountCodeKey(k) && String(r[k] == null ? '' : r[k]) !== '');
           if (k) rec.accountCode = String(r[k]);
         }
-        Object.keys(rec).forEach(k => { if (k !== 'accountCode' && ACCOUNT_CODE_KEYS.includes(normHeader(k))) delete rec[k]; });
+        Object.keys(rec).forEach(k => { if (k !== 'accountCode' && isAccountCodeKey(k)) delete rec[k]; });
         return rec;
       });
       return flagSummaryRecords(mapped);
