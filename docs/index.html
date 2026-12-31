@@ -29,6 +29,7 @@
     @media (max-width: 639.98px) {
       table.responsive-table thead { display: none; }
       table.responsive-table, table.responsive-table tbody { display: block; width: 100%; }
+      table.responsive-table { min-width: 0 !important; } /* desktop min-width off when stacked */
       table.responsive-table tr { display: block; width: 100%; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
       table.responsive-table tbody tr:last-child { border-bottom: none; }
       table.responsive-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 16px; white-space: normal !important; text-align: right; }
@@ -501,47 +502,50 @@
 
       <div id="yearTabs" class="hidden flex-wrap items-center gap-2 px-5 py-3 border-b border-gray-100 bg-gray-50"></div>
 
-      <div class="overflow-hidden">
+      <div class="overflow-x-auto">
 
-        <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
+        <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm" style="min-width:1220px">
 
           <colgroup id="transactionsColgroup">
-            <col style="width:5%" />
-            <col style="width:7%" />
-            <col style="width:8%" />
-            <col style="width:14%" />
-            <col style="width:15%" />
-            <col style="width:9%" />
-            <col style="width:9%" />
-            <col style="width:11%" />
-            <col style="width:9%" />
-            <col style="width:7%" />
-            <col style="width:6%" />
+            <col style="width:3.54%" />
+            <col style="width:5.31%" />
+            <col style="width:5.31%" />
+            <col style="width:9.73%" />
+            <col style="width:11.50%" />
+            <col style="width:7.96%" />
+            <col style="width:8.85%" />
+            <col style="width:8.85%" />
+            <col style="width:7.96%" />
+            <col style="width:8.85%" />
+            <col style="width:9.73%" />
+            <col style="width:12.39%" />
           </colgroup>
 
           <thead id="transactionsHead" class="bg-gray-50">
 
             <tr>
 
-              <th data-sort="id" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">ID <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="id" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">ID <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+              <th class="px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap">Actions</th>
 
-              <th data-sort="date" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="date" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="supplier" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Supplier Name <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="supplier" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Supplier Name <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="item" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Description Item <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="item" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Description Item <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="department" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Department <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="department" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Department <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="amount" class="sort-header px-2.5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Amount (RM) <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="amount" class="sort-header px-2 py-2.5 text-right text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Amount (RM) <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="po" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="po" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">PO Number <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="voucher" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Voucher No. <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="voucher" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Voucher No. <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
-              <th data-sort="deliveryDate" class="sort-header px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">Delivery Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+              <th data-sort="deliveryDate" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Delivery Date <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
+
+              <th data-sort="submitToPayment" class="sort-header px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">Submit to Payment <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>
 
             </tr>
 
@@ -1427,7 +1431,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r10';
+      text.textContent = s.text + ' · build r11';
       banner.classList.remove('hidden');
     }
 
@@ -2636,9 +2640,9 @@
     function tableHeaderRowHtml(columns) {
       const cells = columns.map(c => {
         if (c.key === '__actions')
-          return `<th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">${escapeHtml(c.label)}</th>`;
+          return `<th class="px-2 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap">${escapeHtml(c.label)}</th>`;
         const align = c.key === 'amount' ? 'text-right' : 'text-left';
-        return `<th data-sort="${escapeHtml(c.key)}" class="sort-header px-2.5 py-3 ${align} text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-brandTeal select-none">${escapeHtml(c.label)} <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>`;
+        return `<th data-sort="${escapeHtml(c.key)}" class="sort-header px-2 py-2.5 ${align} text-[11px] font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap cursor-pointer hover:text-brandTeal select-none">${escapeHtml(c.label)} <span class="sort-icon ml-0.5 text-gray-400">↕</span></th>`;
       }).join('');
       return '<tr>' + cells + '</tr>';
     }
@@ -2697,7 +2701,7 @@
       // count collapse to zero width (Delivery Date disappeared that way).
       const colgroup = document.getElementById('transactionsColgroup');
       if (colgroup) {
-        const widths = { id: 5, __actions: 7, date: 8, supplier: 14, item: 15, department: 9, accountCode: 9, amount: 11, po: 9, voucher: 7, deliveryDate: 6, submitToPayment: 9 };
+        const widths = { id: 4, __actions: 6, date: 6, supplier: 11, item: 13, department: 9, accountCode: 10, amount: 10, po: 9, voucher: 10, deliveryDate: 11, submitToPayment: 14 };
         const raws = columns.map(c => widths[c.key] || 9);
         const sumW = raws.reduce((a, b) => a + b, 0) || 1;
         colgroup.innerHTML = raws.map(w => `<col style="width:${(w / sumW * 100).toFixed(2)}%" />`).join('');
