@@ -45,6 +45,10 @@ from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
+# Shown by /api/meta so it's obvious which server code is live: if this
+# tag is missing/stale in the browser, an old server process is still
+# holding port 8000 and must be restarted (stop-site, then the launcher).
+SERVER_BUILD = "2026-12-31-r3-account-align"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -973,7 +977,8 @@ class Handler(BaseHTTPRequestHandler):
             sheets, default_sheet = linked_default_sheet() if name else ([], None)
             self._send_json({"linked": name, "kind": kind,
                              "sheets": sheets, "defaultSheet": default_sheet,
-                             "warning": warning, "dataDir": DATA_DIR})
+                             "warning": warning, "dataDir": DATA_DIR,
+                             "build": SERVER_BUILD})
             return
         if parsed.path == "/api/procurement":
             path, kind, _ = linked_file()
