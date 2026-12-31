@@ -48,7 +48,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r4-meta-sample"
+SERVER_BUILD = "2026-12-31-r5-meta-debug"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -558,23 +558,23 @@ def rows_to_records(rows):
         return good / tot if tot else 0.0
 
     if 'accountCode' in canon and 'amount' in canon:
-        _thr = canon['accountCode']
         _orig_score = _align_score(canon)
         _best_map, _best_score = None, _orig_score
-        for _delta in (-1, 1):
-            _cand = {}
-            _ok = True
-            for _f, _idx in canon.items():
-                _ni = _idx + _delta if _idx >= _thr else _idx
-                if _ni < 0:
-                    _ok = False
-                    break
-                _cand[_f] = _ni
-            if not _ok or len(set(_cand.values())) != len(_cand):
-                continue
-            _s = _align_score(_cand)
-            if _s > _best_score:
-                _best_map, _best_score = _cand, _s
+        for _thr in sorted(set(canon.values())):
+            for _delta in (-1, 1):
+                _cand = {}
+                _ok = True
+                for _f, _idx in canon.items():
+                    _ni = _idx + _delta if _idx >= _thr else _idx
+                    if _ni < 0:
+                        _ok = False
+                        break
+                    _cand[_f] = _ni
+                if not _ok or len(set(_cand.values())) != len(_cand):
+                    continue
+                _s = _align_score(_cand)
+                if _s > _best_score:
+                    _best_map, _best_score = _cand, _s
         if _best_map is not None and _best_score >= 0.6 and _best_score >= _orig_score + 0.25:
             canon.update(_best_map)
 
@@ -972,26 +972,38 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/meta":
-            _, kind, name = linked_file()
+            path, kind, name = linked_file()
             warning = None if name else linked_warning()
             sheets, default_sheet = linked_default_sheet() if name else ([], None)
-            # First real record exactly as parsed — lets the user confirm
+            # First real record exactly as parsed, plus the detected
+            # header row and first raw data row — lets the user confirm
             # column mapping (e.g. accountCode vs amount) at a glance.
             sample = None
+            debug = None
             if name:
                 try:
-                    _, _, _, recs, _, _ = read_linked(default_sheet)
+                    _, _, _, recs, _hdr, _pre = read_linked(default_sheet)
                     first = next((r for r in recs if not r.get('isSummary')), None)
                     if first:
                         sample = {k: first.get(k) for k in ('id', 'date', 'supplier', 'item',
                                                             'department', 'accountCode', 'amount',
                                                             'po', 'voucher', 'deliveryDate')}
+                    try:
+                        raw_rows = read_xlsx_rows(path, default_sheet) if kind == 'xlsx' else read_csv_rows(path)
+                        hi = find_header_row(raw_rows)
+                        first_raw = next((r for r in raw_rows[hi + 1:]
+                                          if r and any(str(c or '').strip() != '' for c in r)), [])
+                        debug = {"headerRow": hi + 1,
+                                 "header": [str(h or '') for h in raw_rows[hi]],
+                                 "firstDataRow": [str(c or '') for c in first_raw]}
+                    except Exception:
+                        debug = None
                 except Exception as e:
                     sample = {"error": str(e)}
             self._send_json({"linked": name, "kind": kind,
                              "sheets": sheets, "defaultSheet": default_sheet,
                              "warning": warning, "dataDir": DATA_DIR,
-                             "build": SERVER_BUILD, "sample": sample})
+                             "build": SERVER_BUILD, "sample": sample, "debug": debug})
             return
         if parsed.path == "/api/procurement":
             path, kind, _ = linked_file()

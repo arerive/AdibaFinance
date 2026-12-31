@@ -468,20 +468,21 @@
           }
           return tot ? good / tot : 0;
         };
-        const _thr = canonIdx.accountCode;
         const _origScore = _alignScore(canonIdx);
         let _bestMap = null, _bestScore = _origScore;
-        [-1, 1].forEach(delta => {
-          const cand = {};
-          let ok = true;
-          Object.keys(canonIdx).forEach(f => {
-            const ni = canonIdx[f] >= _thr ? canonIdx[f] + delta : canonIdx[f];
-            if (ni < 0) ok = false;
-            cand[f] = ni;
+        [...new Set(Object.values(canonIdx))].forEach(_thr => {
+          [-1, 1].forEach(delta => {
+            const cand = {};
+            let ok = true;
+            Object.keys(canonIdx).forEach(f => {
+              const ni = canonIdx[f] >= _thr ? canonIdx[f] + delta : canonIdx[f];
+              if (ni < 0) ok = false;
+              cand[f] = ni;
+            });
+            if (!ok || new Set(Object.values(cand)).size !== Object.keys(cand).length) return;
+            const s = _alignScore(cand);
+            if (s > _bestScore) { _bestScore = s; _bestMap = cand; }
           });
-          if (!ok || new Set(Object.values(cand)).size !== Object.keys(cand).length) return;
-          const s = _alignScore(cand);
-          if (s > _bestScore) { _bestScore = s; _bestMap = cand; }
         });
         if (_bestMap && _bestScore >= 0.6 && _bestScore >= _origScore + 0.25) Object.assign(canonIdx, _bestMap);
       }
