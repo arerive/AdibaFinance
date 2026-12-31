@@ -502,30 +502,54 @@ def rows_to_records(rows):
     # TOTAL/footer-row labels: punctuation/currency stripped first, so
     # "TOTAL (RM)", "GRAND TOTAL:" and "Total Amount" all count — real
     # sheets rarely write a bare "TOTAL". Placeholder cells ('-', 'n/a')
-    # count as empty for PO/voucher purposes.
+    # count as empty for PO/voucher purposes. The filler-word list also
+    # catches wordy footers ("TOTAL AMOUNT FOR 2026", "JUMLAH SEMUA",
+    # "TOTAL PERBELANJAAN 2026", suffix form "AMOUNT TOTAL") while real
+    # items such as "Total car park charges" (non-filler words) stay safe.
     _TOTAL_LABELS = {'total', 'sub total', 'subtotal', 'grand total', 'grandtotal',
                      'jumlah', 'jumlah keseluruhan', 'jumlah besar',
                      'total amount', 'total rm', 'total amount rm',
-                     'overall total', 'combined total', 'sum'}
+                     'overall total', 'combined total', 'sum',
+                     'total keseluruhan', 'jumlah semua', 'total semua',
+                     'year total', 'total tahun', 'grand total amount'}
     _PLACEHOLDERS = {'', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'}
+    _FILLER = {'total', 'subtotal', 'amount', 'amaun', 'rm', 'myr', 'usd', 'sgd',
+               'keseluruhan', 'besar', 'semua', 'all', 'grand', 'overall',
+               'combined', 'sum', 'for', 'year', 'years', 'tahun', 'tahunan',
+               'perbelanjaan', 'belanja', 'bayaran', 'pembayaran', 'payment',
+               'payments', 'expense', 'expenses', 'spend', 'spending', 'price',
+               'cost', 'value', 'nilai', 'harga', 'kos', 'of',
+               'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep',
+               'sept', 'oct', 'nov', 'dec', 'januari', 'februari', 'mac', 'mei',
+               'julai', 'ogos', 'september', 'oktober', 'november', 'disember'}
+    _FOOTER_NOTES = {'prepared', 'approved', 'verified', 'checked', 'authorised',
+                     'authorized', 'noted', 'signature', 'sign', 'disahkan',
+                     'disediakan', 'diluluskan', 'disemak', 'sahkan', 'semak'}
 
     def is_label(v):
         s = re.sub(r'[^a-z ]', ' ', str(v or '').lower())
         s = re.sub(r'\s+', ' ', s).strip()
         if s in _TOTAL_LABELS:
             return True
-        # Token form: TOTAL/JUMLAH-led labels with only amount/currency
-        # filler after them — "JUMLAH (RM)", "Total Keseluruhan", etc.
         words = s.split()
-        return (1 < len(words) <= 4
-                and words[0] in ('total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum')
-                and all(w in ('total', 'subtotal', 'amount', 'rm', 'myr',
-                              'keseluruhan', 'besar', 'all', 'grand') for w in words[1:]))
+        if 1 < len(words) <= 6:
+            if (words[0] in ('total', 'subtotal', 'jumlah', 'grand', 'overall',
+                             'combined', 'sum', 'year', 'tahun')
+                    and all(w in _FILLER for w in words[1:])):
+                return True
+            if (words[-1] in ('total', 'jumlah', 'subtotal')
+                    and all(w in _FILLER for w in words[:-1])):
+                return True
+        return False
 
     def is_placeholder(v):
         return str(v or '').strip().lower() in _PLACEHOLDERS
 
-    records = []
+    def is_footer_note(v):
+        words = re.sub(r'[^a-z ]', ' ', str(v or '').lower()).split()
+        return any(w in _FOOTER_NOTES for w in words)
+
+    entries = []
     for n, r in enumerate(rows[hi + 1:], start=1):
         if not r or all(str(c or '').strip() == '' for c in r):
             continue
@@ -548,19 +572,38 @@ def rows_to_records(rows):
         }
         for idx, name in extras:
             rec[name] = str(r[idx] or '') if idx < len(r) else ''
-        # Summary/footer row: a TOTAL label with no transaction content
-        # (no real supplier/item, no PO). A print date on the row no
-        # longer disqualifies it, and '-' counts as an empty PO. Real
-        # records stay protected by their supplier/item/PO presence.
-        if (any(is_label(c) for c in r) and is_placeholder(rec['po'])
-                and (rec['supplier'] == '' or is_label(rec['supplier']))
-                and (rec['item'] == '' or is_label(rec['item']))):
-            rec['isSummary'] = True
-        elif (is_label(rec['item']) and is_placeholder(rec['po'])
-                and str(get(r, 'date') or '').strip() == ''
-                and is_placeholder(rec['voucher']) and rec['amount'] != 0):
-            # Footer variant: TOTAL label in the item column while the
-            # supplier column repeats the company name.
+        entries.append((rec, str(get(r, 'date') or '').strip(),
+                        any(is_label(c) for c in r)))
+
+    # A "strong" row looks like a real transaction (real PO, or a date +
+    # real supplier + real item). Rows after the last strong row are the
+    # sheet footer zone: TOTAL rows (even with a company name in the
+    # supplier column and a print date), signature/footnote rows and thin
+    # print rows all live there and must not count as transactions.
+    last_strong = -1
+    for i, (rec, raw_date, _hit) in enumerate(entries):
+        if (not is_placeholder(rec['po'])
+                or (raw_date != ''
+                    and rec['supplier'] != '' and not is_label(rec['supplier'])
+                    and rec['item'] != '' and not is_label(rec['item']))):
+            last_strong = i
+
+    records = []
+    for i, (rec, raw_date, label_hit) in enumerate(entries):
+        trailing = i > last_strong
+        no_po = is_placeholder(rec['po'])
+        no_supplier = rec['supplier'] == '' or is_label(rec['supplier'])
+        no_item = rec['item'] == '' or is_label(rec['item'])
+        if ((label_hit and no_po and no_supplier and no_item)
+                or (is_label(rec['item']) and no_po and rec['amount'] != 0
+                    and (raw_date == '' or is_placeholder(rec['voucher']) or trailing))
+                or (trailing and label_hit and no_po and no_item)
+                or (trailing and no_po and rec['amount'] == 0 and no_supplier and no_item)
+                or (trailing and no_po and rec['amount'] == 0 and raw_date == ''
+                    and any(is_footer_note(rec[f]) for f in ('supplier', 'item', 'department')))):
+            # Summary/footer rows stay in the records (flagged isSummary)
+            # so they are preserved on write-back, but every count, KPI,
+            # chart and total excludes them.
             rec['isSummary'] = True
         records.append(rec)
     return records, header, preamble

@@ -174,7 +174,17 @@
         if (key && canonIdx[key] == null) canonIdx[key] = idx;
       });
       if (canonIdx.date == null && canonIdx.po == null && canonIdx.supplier == null) return [];
-      const out = [];
+      // TOTAL/footer labels: punctuation/currency stripped, so "TOTAL (RM)",
+      // "GRAND TOTAL:", "TOTAL AMOUNT FOR 2026", "JUMLAH SEMUA" and the suffix
+      // form "AMOUNT TOTAL" all count, while real items such as "Total car
+      // park charges" (non-filler words) stay safe. '-' counts as empty PO.
+      const TOTAL_LABELS = ['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum', 'total keseluruhan', 'jumlah semua', 'total semua', 'year total', 'total tahun', 'grand total amount'];
+      const LABEL_FILLER = new Set(['total', 'subtotal', 'amount', 'amaun', 'rm', 'myr', 'usd', 'sgd', 'keseluruhan', 'besar', 'semua', 'all', 'grand', 'overall', 'combined', 'sum', 'for', 'year', 'years', 'tahun', 'tahunan', 'perbelanjaan', 'belanja', 'bayaran', 'pembayaran', 'payment', 'payments', 'expense', 'expenses', 'spend', 'spending', 'price', 'cost', 'value', 'nilai', 'harga', 'kos', 'of', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec', 'januari', 'februari', 'mac', 'mei', 'julai', 'ogos', 'september', 'oktober', 'november', 'disember']);
+      const FOOTER_NOTES = new Set(['prepared', 'approved', 'verified', 'checked', 'authorised', 'authorized', 'noted', 'signature', 'sign', 'disahkan', 'disediakan', 'diluluskan', 'disemak', 'sahkan', 'semak']);
+      const isLabelCell = (v) => { const s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (TOTAL_LABELS.includes(s)) return true; const w = s.split(' ').filter(Boolean); if (w.length <= 1 || w.length > 6) return false; return (['total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum', 'year', 'tahun'].includes(w[0]) && w.slice(1).every(x => LABEL_FILLER.has(x))) || (['total', 'jumlah', 'subtotal'].includes(w[w.length - 1]) && w.slice(0, -1).every(x => LABEL_FILLER.has(x))); };
+      const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
+      const isFooterNote = (v) => String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).some(x => FOOTER_NOTES.has(x));
+      const entries = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
@@ -191,24 +201,36 @@
           po: String(get(canonIdx.po)).trim(),
           voucher: String(get(canonIdx.voucher)).trim()
         };
-        // Summary/footer row: a TOTAL label (punctuation/currency stripped,
-        // so "TOTAL (RM)"/"GRAND TOTAL:" count) with no real supplier/item
-        // and no PO ('-' counts as empty; a footer print-date is allowed).
-        // Or the footer variant: label in ITEM, company name in SUPPLIER,
-        // and no date/PO/voucher of its own. Real records are always kept.
-        const isLabelCell = (v) => { const s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum'].includes(s)) return true; const w = s.split(' ').filter(Boolean); return w.length > 1 && w.length <= 4 && ['total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum'].includes(w[0]) && w.slice(1).every(x => ['total', 'subtotal', 'amount', 'rm', 'myr', 'keseluruhan', 'besar', 'all', 'grand'].includes(x)); };
-        const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
-        const labelHit = r.some(isLabelCell);
+        entries.push({ rec, rawDate: String(get(canonIdx.date)).trim(), labelHit: r.some(isLabelCell) });
+      }
+      // "Strong" row = real PO, or date + real supplier + real item. Rows
+      // after the last strong row are the footer zone: TOTAL rows (even with
+      // a company name in SUPPLIER and a print date), signature/footnote
+      // rows and thin print rows live there and are not transactions.
+      let lastStrong = -1;
+      entries.forEach((e, i) => {
+        if (!isPlaceholderCell(e.rec.po)
+            || (e.rawDate !== '' && e.rec.supplier !== '' && !isLabelCell(e.rec.supplier)
+                && e.rec.item !== '' && !isLabelCell(e.rec.item))) lastStrong = i;
+      });
+      const out = [];
+      entries.forEach((e, i) => {
+        const rec = e.rec;
+        const trailing = i > lastStrong;
         const noPo = isPlaceholderCell(rec.po);
         const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
         const noItem = rec.item === '' || isLabelCell(rec.item);
-        if (labelHit && noPo && noSupplier && noItem) {
-          rec.isSummary = true;
-        } else if (isLabelCell(rec.item) && noPo && String(get(canonIdx.date)).trim() === '' && isPlaceholderCell(rec.voucher) && rec.amount !== 0) {
+        if ((e.labelHit && noPo && noSupplier && noItem)
+            || (isLabelCell(rec.item) && noPo && rec.amount !== 0 && (e.rawDate === '' || isPlaceholderCell(rec.voucher) || trailing))
+            || (trailing && e.labelHit && noPo && noItem)
+            || (trailing && noPo && rec.amount === 0 && noSupplier && noItem)
+            || (trailing && noPo && rec.amount === 0 && e.rawDate === '' && [rec.supplier, rec.item, rec.department].some(isFooterNote))) {
+          // Summary/footer rows are kept (flagged isSummary) so they are
+          // written back untouched, but excluded from all counts/KPIs.
           rec.isSummary = true;
         }
         out.push(rec);
-      }
+      });
       return out;
     }
 
