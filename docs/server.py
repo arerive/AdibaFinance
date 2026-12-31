@@ -74,6 +74,7 @@ HEADER_ALIASES = {
     'item': 'item', 'descriptionitem': 'item', 'itemdescription': 'item', 'description': 'item', 'items': 'item', 'itemname': 'item', 'productname': 'item', 'product': 'item', 'particulars': 'item', 'perihal': 'item', 'keterangan': 'item', 'butiran': 'item',
     'amount': 'amount', 'amountrm': 'amount', 'total': 'amount', 'totalrm': 'amount', 'totalamountrm': 'amount', 'totalamount': 'amount', 'amountdue': 'amount', 'netamount': 'amount', 'grandtotal': 'amount', 'amaun': 'amount', 'amaunrm': 'amount', 'jumlahrm': 'amount', 'jumlahbayaran': 'amount',
     'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department', 'jabatan': 'department', 'bahagian': 'department',
+    'accountcode': 'accountCode', 'acccode': 'accountCode', 'accountno': 'accountCode', 'accountnumber': 'accountCode', 'glcode': 'accountCode', 'kodakaun': 'accountCode', 'account': 'accountCode',
     'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
     'po': 'po', 'ponumber': 'po', 'pono': 'po', 'nopo': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
     'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher', 'nobaucer': 'voucher', 'baucer': 'voucher',
@@ -565,6 +566,7 @@ def rows_to_records(rows):
             'supplier': str(get(r, 'supplier') or '').strip(),
             'item': str(get(r, 'item') or '').strip(),
             'department': str(get(r, 'department') or '').strip(),
+            'accountCode': str(get(r, 'accountCode') or '').strip(),
             'amount': parse_amount(get(r, 'amount')),
             'po': str(get(r, 'po') or '').strip(),
             'voucher': str(get(r, 'voucher') or '').strip(),
@@ -589,22 +591,34 @@ def rows_to_records(rows):
             last_strong = i
 
     records = []
+    running_sum = 0.0
+    prev_count = 0
     for i, (rec, raw_date, label_hit) in enumerate(entries):
         trailing = i > last_strong
         no_po = is_placeholder(rec['po'])
         no_supplier = rec['supplier'] == '' or is_label(rec['supplier'])
         no_item = rec['item'] == '' or is_label(rec['item'])
+        # Grand-total safety net: a row whose amount exactly equals the
+        # sum of every real record above it is the sheet TOTAL row,
+        # whatever wording/company name/date it carries.
+        is_sum_footer = (rec['amount'] != 0 and prev_count >= 10
+                         and abs(rec['amount'] - running_sum) <= 0.01
+                         and (trailing or label_hit or no_po))
         if ((label_hit and no_po and no_supplier and no_item)
                 or (is_label(rec['item']) and no_po and rec['amount'] != 0
                     and (raw_date == '' or is_placeholder(rec['voucher']) or trailing))
                 or (trailing and label_hit and no_po and no_item)
                 or (trailing and no_po and rec['amount'] == 0 and no_supplier and no_item)
                 or (trailing and no_po and rec['amount'] == 0 and raw_date == ''
-                    and any(is_footer_note(rec[f]) for f in ('supplier', 'item', 'department')))):
+                    and any(is_footer_note(rec[f]) for f in ('supplier', 'item', 'department')))
+                or is_sum_footer):
             # Summary/footer rows stay in the records (flagged isSummary)
             # so they are preserved on write-back, but every count, KPI,
             # chart and total excludes them.
             rec['isSummary'] = True
+        else:
+            running_sum += rec['amount'] or 0
+            prev_count += 1
         records.append(rec)
     return records, header, preamble
 
@@ -628,10 +642,12 @@ def records_to_rows(records, header, preamble):
     """Map dashboard records back onto the file's own header layout."""
     fields = [HEADER_ALIASES.get(norm_header(h)) for h in header]
     known = {f for f in fields if f}
+    _ACC_KEYS = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account'}
     extra_names = []
     for rec in records:
         for k in rec.keys():
-            if k != 'isSummary' and k not in known and k not in header and k not in extra_names:
+            if (k != 'isSummary' and k not in known and k not in header and k not in extra_names
+                    and not (norm_header(k) in _ACC_KEYS and 'accountCode' in known)):
                 extra_names.append(k)
     out = [list(r) for r in preamble]
     out.append(list(header) + extra_names)
@@ -640,6 +656,12 @@ def records_to_rows(records, header, preamble):
         for h, f in zip(header, fields):
             if f:
                 v = rec.get(f, '')
+                if (v == '' or v is None) and f == 'accountCode':
+                    # Older saves may carry the legacy "ACCOUNT CODE" key.
+                    for k in rec.keys():
+                        if norm_header(k) in _ACC_KEYS and str(rec.get(k) or '') != '':
+                            v = rec[k]
+                            break
                 if f in ('amount', 'id'):
                     v = _num_or_blank(v)
                 else:

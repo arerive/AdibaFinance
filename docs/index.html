@@ -883,9 +883,11 @@
 
     // ---- Data loading / persistence (real data source) ----
 
+    const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account'];
+
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
-      return list.map((r, i) => {
+      const mapped = list.map((r, i) => {
         const rec = {
           id: r.id != null ? r.id : Date.now() + i,
           date: String(r.date || ''),
@@ -895,16 +897,67 @@
           po: String(r.po || ''),
           voucher: r.voucher != null ? String(r.voucher) : '',
           department: String(r.department || ''),
+          accountCode: String(r.accountCode || ''),
           deliveryDate: String(r.deliveryDate || '')
         };
-        // Preserve any extra columns (e.g. DEPARTMENT, ACCOUNT CODE, DELIVERY
-        // DATE read from a linked file) so saves don't lose them.
-        Object.keys(r).forEach(k => {
-          if (!(k in rec)) rec[k] = r[k];
-        });
+        // Preserve any extra columns so saves don't lose them.
+        Object.keys(r).forEach(k => { if (!(k in rec)) rec[k] = r[k]; });
         if (r.isSummary) rec.isSummary = true;
+        // Canonicalise legacy account-code keys (e.g. "ACCOUNT CODE" saved
+        // by an older parser) into rec.accountCode.
+        if (!rec.accountCode) {
+          const k = Object.keys(r).find(k => ACCOUNT_CODE_KEYS.includes(normHeader(k)) && String(r[k] == null ? '' : r[k]) !== '');
+          if (k) rec.accountCode = String(r[k]);
+        }
+        Object.keys(rec).forEach(k => { if (k !== 'accountCode' && ACCOUNT_CODE_KEYS.includes(normHeader(k))) delete rec[k]; });
         return rec;
       });
+      return flagSummaryRecords(mapped);
+    }
+
+    // Re-run footer detection on already-parsed records (server JSON or a
+    // browser cache saved by an older parser): wordy/company-name TOTAL
+    // rows, trailing signature/footnote rows, and any row whose amount
+    // exactly equals the running total of all real records above it (the
+    // sheet grand-total row, whatever wording it uses) are flagged summary
+    // so every count excludes them. Real records are never flagged.
+    function flagSummaryRecords(list) {
+      const TOTAL_LABELS = ['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum', 'total keseluruhan', 'jumlah semua', 'total semua', 'year total', 'total tahun', 'grand total amount'];
+      const LABEL_FILLER = new Set(['total', 'subtotal', 'amount', 'amaun', 'rm', 'myr', 'usd', 'sgd', 'keseluruhan', 'besar', 'semua', 'all', 'grand', 'overall', 'combined', 'sum', 'for', 'year', 'years', 'tahun', 'tahunan', 'perbelanjaan', 'belanja', 'bayaran', 'pembayaran', 'payment', 'payments', 'expense', 'expenses', 'spend', 'spending', 'price', 'cost', 'value', 'nilai', 'harga', 'kos', 'of', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec', 'januari', 'februari', 'mac', 'mei', 'julai', 'ogos', 'september', 'oktober', 'november', 'disember']);
+      const FOOTER_NOTES = new Set(['prepared', 'approved', 'verified', 'checked', 'authorised', 'authorized', 'noted', 'signature', 'sign', 'disahkan', 'disediakan', 'diluluskan', 'disemak', 'sahkan', 'semak']);
+      const isLabelCell = (v) => { const s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (TOTAL_LABELS.includes(s)) return true; const w = s.split(' ').filter(Boolean); if (w.length <= 1 || w.length > 6) return false; return (['total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum', 'year', 'tahun'].includes(w[0]) && w.slice(1).every(x => LABEL_FILLER.has(x))) || (['total', 'jumlah', 'subtotal'].includes(w[w.length - 1]) && w.slice(0, -1).every(x => LABEL_FILLER.has(x))); };
+      const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
+      const isFooterNote = (v) => String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).some(x => FOOTER_NOTES.has(x));
+      let lastStrong = -1;
+      list.forEach((r, i) => {
+        if (!isPlaceholderCell(r.po)
+            || (String(r.date || '').trim() !== '' && r.supplier && !isLabelCell(r.supplier)
+                && r.item && !isLabelCell(r.item))) lastStrong = i;
+      });
+      let running = 0, prevCount = 0;
+      list.forEach((r, i) => {
+        const amt = Number(r.amount) || 0;
+        if (r.isSummary) return;
+        const trailing = i > lastStrong;
+        const noPo = isPlaceholderCell(r.po);
+        const noSupplier = !r.supplier || isLabelCell(r.supplier);
+        const noItem = !r.item || isLabelCell(r.item);
+        const labelHit = [r.supplier, r.item, r.department, r.po, r.voucher].some(isLabelCell);
+        const rawDate = String(r.date || '').trim();
+        const sumFooter = amt !== 0 && prevCount >= 10 && Math.abs(amt - running) <= 0.01 && (trailing || labelHit || noPo);
+        if (sumFooter
+            || (labelHit && noPo && noSupplier && noItem)
+            || (isLabelCell(r.item) && noPo && amt !== 0 && (rawDate === '' || isPlaceholderCell(r.voucher) || trailing))
+            || (trailing && labelHit && noPo && noItem)
+            || (trailing && noPo && amt === 0 && noSupplier && noItem)
+            || (trailing && noPo && amt === 0 && rawDate === '' && [r.supplier, r.item, r.department].some(isFooterNote))) {
+          r.isSummary = true;
+          return;
+        }
+        running += amt;
+        prevCount += 1;
+      });
+      return list;
     }
 
     /* === CSV IMPORT (pure parser, node-testable) START === */
@@ -973,6 +1026,7 @@
       item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item', items: 'item', itemname: 'item', productname: 'item', product: 'item', particulars: 'item',
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount', totalamount: 'amount', amountdue: 'amount', netamount: 'amount', grandtotal: 'amount',
       department: 'department', dept: 'department', departmentname: 'department', division: 'department',
+      accountcode: 'accountCode', acccode: 'accountCode', accountno: 'accountCode', accountnumber: 'accountCode', glcode: 'accountCode', kodakaun: 'accountCode', account: 'accountCode',
       deliverydate: 'deliveryDate', deliverdate: 'deliveryDate', receivedate: 'deliveryDate', delivery: 'deliveryDate',
       po: 'po', ponumber: 'po', pono: 'po', purchaseorder: 'po', purchaseorderno: 'po', purchaseordernumber: 'po', ordeno: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher', voucherref: 'voucher', pvno: 'voucher',
@@ -1575,6 +1629,7 @@
           supplier: String(get(canonIdx.supplier)).trim(),
           item: String(get(canonIdx.item)).trim(),
           department: String(get(canonIdx.department)).trim(),
+          accountCode: String(get(canonIdx.accountCode)).trim(),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
           voucher: String(get(canonIdx.voucher)).trim(),
@@ -1594,20 +1649,29 @@
                 && e.rec.item !== '' && !isLabelCell(e.rec.item))) lastStrong = i;
       });
       const out = [];
+      let runningSum = 0;
+      let prevCount = 0;
       entries.forEach((e, i) => {
         const rec = e.rec;
         const trailing = i > lastStrong;
         const noPo = isPlaceholderCell(rec.po);
         const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
         const noItem = rec.item === '' || isLabelCell(rec.item);
+        // Grand-total safety net: amount exactly equals the sum of all
+        // real records above it -> the sheet TOTAL row, whatever wording.
+        const sumFooter = rec.amount !== 0 && prevCount >= 10 && Math.abs(rec.amount - runningSum) <= 0.01 && (trailing || e.labelHit || noPo);
         if ((e.labelHit && noPo && noSupplier && noItem)
             || (isLabelCell(rec.item) && noPo && rec.amount !== 0 && (e.rawDate === '' || isPlaceholderCell(rec.voucher) || trailing))
             || (trailing && e.labelHit && noPo && noItem)
             || (trailing && noPo && rec.amount === 0 && noSupplier && noItem)
-            || (trailing && noPo && rec.amount === 0 && e.rawDate === '' && [rec.supplier, rec.item, rec.department].some(isFooterNote))) {
+            || (trailing && noPo && rec.amount === 0 && e.rawDate === '' && [rec.supplier, rec.item, rec.department].some(isFooterNote))
+            || sumFooter) {
           // Summary/footer rows are kept (flagged isSummary) so they are
           // written back untouched, but excluded from all counts/KPIs.
           rec.isSummary = true;
+        } else {
+          runningSum += Number(rec.amount) || 0;
+          prevCount += 1;
         }
         out.push(rec);
       });
@@ -2433,6 +2497,7 @@
       { key: 'supplier', label: 'Supplier Name' },
       { key: 'item', label: 'Description Item' },
       { key: 'department', label: 'Department' },
+      { key: 'accountCode', label: 'Account Code' },
       { key: 'amount', label: 'Amount (RM)' },
       { key: 'po', label: 'PO Number' },
       { key: 'voucher', label: 'Voucher No.' },
