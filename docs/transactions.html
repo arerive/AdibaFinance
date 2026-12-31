@@ -243,9 +243,13 @@
 
         <div>
 
-          <label for="editSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+          <label for="editSubmitDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment (dd/mm/yyyy)</label>
 
-          <input id="editSubmitToPayment" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+          <div class="flex gap-2">
+            <select id="editSubmitDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+            <select id="editSubmitDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+            <select id="editSubmitDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+          </div>
 
         </div>
 
@@ -711,7 +715,7 @@
       };
       const s = styles[kind] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
-      box.textContent = s.text + ' · build r13';
+      box.textContent = s.text + ' · build r14';
       banner.classList.remove('hidden');
     }
 
@@ -949,7 +953,7 @@
       document.getElementById('editItem').value = row.item || '';
       document.getElementById('editDepartment').value = row.department || '';
       document.getElementById('editAccountCode').value = accCodeOf(row);
-      document.getElementById('editSubmitToPayment').value = submitOf(row);
+      fillDateSelects('editSubmitDate', toIsoDate(submitOf(row)));
       document.getElementById('editAmount').value = row.amount != null ? row.amount : '';
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
@@ -999,14 +1003,15 @@
       if (!row) { closeEditModal(); return; }
       const datePart = readDateSelects('editDate');
       const delPart = readDateSelects('editDeliveryDate');
-      if (datePart.iso === null || delPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
+      const subPart = readDateSelects('editSubmitDate');
+      if (datePart.iso === null || delPart.iso === null || subPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
       row.date = datePart.iso;
       row.deliveryDate = delPart.iso;
+      row.submitToPayment = subPart.iso;
       row.supplier = document.getElementById('editSupplier').value.trim();
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
       row.accountCode = document.getElementById('editAccountCode').value.trim();
-      row.submitToPayment = document.getElementById('editSubmitToPayment').value.trim();
       row.amount = parseFloat(document.getElementById('editAmount').value) || 0;
       row.po = document.getElementById('editPo').value.trim();
       row.voucher = document.getElementById('editVoucher').value.trim();

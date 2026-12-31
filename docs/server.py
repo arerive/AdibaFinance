@@ -48,7 +48,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r13-submitedit"
+SERVER_BUILD = "2026-12-31-r14-submitdate"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))

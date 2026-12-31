@@ -683,9 +683,13 @@
 
         <div>
 
-          <label for="newSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+          <label for="newSubmitDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment (dd/mm/yyyy)</label>
 
-          <input id="newSubmitToPayment" type="text" placeholder="e.g. 20/02/2026" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+          <div class="flex gap-2">
+            <select id="newSubmitDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+            <select id="newSubmitDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+            <select id="newSubmitDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+          </div>
 
         </div>
 
@@ -805,9 +809,13 @@
 
         <div>
 
-          <label for="editSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+          <label for="editSubmitDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment (dd/mm/yyyy)</label>
 
-          <input id="editSubmitToPayment" type="text" placeholder="e.g. 20/02/2026" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+          <div class="flex gap-2">
+            <select id="editSubmitDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+            <select id="editSubmitDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+            <select id="editSubmitDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+          </div>
 
         </div>
 
@@ -1453,7 +1461,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r13';
+      text.textContent = s.text + ' · build r14';
       banner.classList.remove('hidden');
     }
 
@@ -1882,7 +1890,7 @@
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
       fillDateSelects('editDeliveryDate', row.deliveryDate || '');
-      document.getElementById('editSubmitToPayment').value = row.submitToPayment || '';
+      fillDateSelects('editSubmitDate', toIsoDate(row.submitToPayment || ''));
       const modal = document.getElementById('editEntryModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1928,10 +1936,11 @@
       if (!row) { closeEditModal(); return; }
       const datePart = readDateSelects('editDate');
       const delPart = readDateSelects('editDeliveryDate');
-      if (datePart.iso === null || delPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
+      const subPart = readDateSelects('editSubmitDate');
+      if (datePart.iso === null || delPart.iso === null || subPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
       row.date = datePart.iso;
       row.deliveryDate = delPart.iso;
-      row.submitToPayment = toIsoDate(document.getElementById('editSubmitToPayment').value.trim());
+      row.submitToPayment = subPart.iso;
       row.supplier = document.getElementById('editSupplier').value.trim();
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
@@ -2938,8 +2947,7 @@
 
       fillDateSelects('newDeliveryDate', '');
 
-      const newSubmitEl = document.getElementById('newSubmitToPayment');
-      if (newSubmitEl) newSubmitEl.value = '';
+      fillDateSelects('newSubmitDate', '');
 
       modal.classList.remove('hidden');
 
@@ -3125,6 +3133,9 @@
       const newDelPart = readDateSelects('newDeliveryDate');
       if (newDelPart.iso === null) { showToast('Delivery date: select day, month and year, or leave all three empty'); return; }
 
+      const newSubPart = readDateSelects('newSubmitDate');
+      if (newSubPart.iso === null) { showToast('Submit to Payment: select day, month and year, or leave all three empty'); return; }
+
       const newEntry = {
 
         id: Date.now(),
@@ -3145,7 +3156,7 @@
 
         deliveryDate: newDelPart.iso,
 
-        submitToPayment: toIsoDate(document.getElementById('newSubmitToPayment').value.trim())
+        submitToPayment: newSubPart.iso
 
       };
 
