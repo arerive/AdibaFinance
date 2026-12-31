@@ -48,7 +48,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r3-account-align"
+SERVER_BUILD = "2026-12-31-r4-meta-sample"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -975,10 +975,23 @@ class Handler(BaseHTTPRequestHandler):
             _, kind, name = linked_file()
             warning = None if name else linked_warning()
             sheets, default_sheet = linked_default_sheet() if name else ([], None)
+            # First real record exactly as parsed — lets the user confirm
+            # column mapping (e.g. accountCode vs amount) at a glance.
+            sample = None
+            if name:
+                try:
+                    _, _, _, recs, _, _ = read_linked(default_sheet)
+                    first = next((r for r in recs if not r.get('isSummary')), None)
+                    if first:
+                        sample = {k: first.get(k) for k in ('id', 'date', 'supplier', 'item',
+                                                            'department', 'accountCode', 'amount',
+                                                            'po', 'voucher', 'deliveryDate')}
+                except Exception as e:
+                    sample = {"error": str(e)}
             self._send_json({"linked": name, "kind": kind,
                              "sheets": sheets, "defaultSheet": default_sheet,
                              "warning": warning, "dataDir": DATA_DIR,
-                             "build": SERVER_BUILD})
+                             "build": SERVER_BUILD, "sample": sample})
             return
         if parsed.path == "/api/procurement":
             path, kind, _ = linked_file()
