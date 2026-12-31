@@ -963,8 +963,10 @@
     // row (within the first 10) with >= 2 recognized headers, else the
     // row with the most filled cells.
     function findCsvHeaderRow(rows) {
+      // Most-recognized row wins (not merely first with >=2 matches), so a
+      // summary/title box above the real header cannot hijack the mapping.
       const limit = Math.min(rows.length, 10);
-      let bestIdx = 0, bestFilled = -1;
+      let bestIdx = 0, bestFilled = -1, matchIdx = -1, bestMatched = 0;
       for (let i = 0; i < limit; i++) {
         let matched = 0, filled = 0;
         (rows[i] || []).forEach(c => {
@@ -972,10 +974,10 @@
           if (v !== '') filled++;
           if (HEADER_ALIASES[normHeader(v)]) matched++;
         });
-        if (matched >= 2) return i;
+        if (matched >= 2 && matched > bestMatched) { bestMatched = matched; matchIdx = i; }
         if (filled > bestFilled) { bestFilled = filled; bestIdx = i; }
       }
-      return bestIdx;
+      return matchIdx >= 0 ? matchIdx : bestIdx;
     }
 
     // Fallback mapper for header names the alias table doesn't know
@@ -1527,6 +1529,9 @@
         const r = rows[i];
         if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
         const get = j => (j != null && j >= 0 && r[j] != null) ? r[j] : '';
+        // Repeated header row (print/page-break repeat) — not a transaction.
+        const repeatFields = ['date', 'supplier', 'item', 'po', 'amount'].filter(f => canonIdx[f] != null);
+        if (repeatFields.length >= 2 && repeatFields.every(f => String(get(canonIdx[f])).trim().toLowerCase() === String(headerRow[canonIdx[f]] == null ? '' : headerRow[canonIdx[f]]).trim().toLowerCase())) continue;
         const rec = {
           id: String(get(canonIdx.id)).trim() === '' ? i : get(canonIdx.id),
           date: toIsoDate(get(canonIdx.date)),
@@ -1541,18 +1546,26 @@
         extraCols.forEach(c => { rec[c.name] = String(r[c.index] == null ? '' : r[c.index]); });
         // Summary rows (GRAND TOTAL / TOTAL / JUMLAH / SUBTOTAL) are kept so
         // they are written back to the sheet untouched, but flagged so they
-        // are excluded from every KPI, chart, table and total. The label may
-        // sit in any column; such rows never carry a real date or PO.
-        // A row only counts as a grand-total/summary row when it has NO real
-        // transaction content: no supplier, no item, no PO, no date — some
-        // cell is just the word TOTAL/JUMLAH/SUM. Real records (even with an
-        // empty date/PO, or a DEPARTMENT named "TOTAL") are always kept.
-        const isLabelCell = (v) => /^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$/i.test(String(v == null ? '' : v).trim());
+        // are excluded from every KPI, chart, table and total. Labels are
+        // matched after stripping punctuation/currency, so "TOTAL (RM)" and
+        // "GRAND TOTAL:" count too; '-' counts as an empty PO; a footer
+        // print-date no longer disqualifies the row. A row only counts as
+        // summary when it has NO real transaction content: a TOTAL label,
+        // no real supplier/item, and no PO (or the footer variant where the
+        // label sits in ITEM, the supplier column repeats the company name,
+        // and the row has no date/PO/voucher of its own). Real records (even
+        // with an empty date/PO, or a DEPARTMENT named "TOTAL") are kept.
+        const isLabelCell = (v) => ['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum'].includes(String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
+        const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
         const labelHit = r.some(isLabelCell);
-        const hasRealDate = /^\d{4}-\d{2}-\d{2}$/.test(rec.date);
+        const noPo = isPlaceholderCell(rec.po);
         const noSupplier = rec.supplier === '' || isLabelCell(rec.supplier);
         const noItem = rec.item === '' || isLabelCell(rec.item);
-        if (labelHit && rec.po === '' && !hasRealDate && noSupplier && noItem) rec.isSummary = true;
+        if (labelHit && noPo && noSupplier && noItem) {
+          rec.isSummary = true;
+        } else if (isLabelCell(rec.item) && noPo && String(get(canonIdx.date)).trim() === '' && isPlaceholderCell(rec.voucher) && rec.amount !== 0) {
+          rec.isSummary = true;
+        }
         out.push(rec);
       }
       return out;

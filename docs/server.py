@@ -454,7 +454,12 @@ def read_csv_rows(path):
 
 
 def find_header_row(rows):
+    # Pick the row that looks MOST like the header (most recognized
+    # column names), not merely the first row with >=2 matches — a
+    # summary/title box above the real header (e.g. "Date | Total:")
+    # must not win over the actual header row below it.
     best_idx, best_filled = 0, -1
+    match_idx, best_matched = None, 0
     for i, r in enumerate(rows[:25]):
         matched = filled = 0
         for c in r:
@@ -463,11 +468,11 @@ def find_header_row(rows):
                 filled += 1
             if norm_header(v) in HEADER_ALIASES:
                 matched += 1
-        if matched >= 2:
-            return i
+        if matched >= 2 and matched > best_matched:
+            best_matched, match_idx = matched, i
         if filled > best_filled:
             best_filled, best_idx = filled, i
-    return best_idx
+    return match_idx if match_idx is not None else best_idx
 
 
 def rows_to_records(rows):
@@ -494,12 +499,32 @@ def rows_to_records(rows):
         j = canon.get(field)
         return r[j] if j is not None and 0 <= j < len(r) else ''
 
+    # TOTAL/footer-row labels: punctuation/currency stripped first, so
+    # "TOTAL (RM)", "GRAND TOTAL:" and "Total Amount" all count — real
+    # sheets rarely write a bare "TOTAL". Placeholder cells ('-', 'n/a')
+    # count as empty for PO/voucher purposes.
+    _TOTAL_LABELS = {'total', 'sub total', 'subtotal', 'grand total', 'grandtotal',
+                     'jumlah', 'jumlah keseluruhan', 'jumlah besar',
+                     'total amount', 'total rm', 'total amount rm',
+                     'overall total', 'combined total', 'sum'}
+    _PLACEHOLDERS = {'', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'}
+
     def is_label(v):
-        return re.match(r'^\s*(grand\s*total|sub\s*total|jumlah|total|sum)\s*$', str(v or '').strip(), re.I) is not None
+        s = re.sub(r'[^a-z ]', ' ', str(v or '').lower())
+        return re.sub(r'\s+', ' ', s).strip() in _TOTAL_LABELS
+
+    def is_placeholder(v):
+        return str(v or '').strip().lower() in _PLACEHOLDERS
 
     records = []
     for n, r in enumerate(rows[hi + 1:], start=1):
         if not r or all(str(c or '').strip() == '' for c in r):
+            continue
+        # Repeated header row (print/page-break repeat) — not a transaction.
+        canon_present = [f for f in ('date', 'supplier', 'item', 'po', 'amount') if f in canon]
+        if len(canon_present) >= 2 and all(
+                str(get(r, f) or '').strip().lower() == str(header[canon[f]] or '').strip().lower()
+                for f in canon_present):
             continue
         rec = {
             'id': get(r, 'id') if str(get(r, 'id') or '').strip() != '' else n,
@@ -514,10 +539,19 @@ def rows_to_records(rows):
         }
         for idx, name in extras:
             rec[name] = str(r[idx] or '') if idx < len(r) else ''
-        has_date = re.match(r'^\d{4}-\d{2}-\d{2}$', rec['date']) is not None
-        if (any(is_label(c) for c in r) and rec['po'] == '' and not has_date
+        # Summary/footer row: a TOTAL label with no transaction content
+        # (no real supplier/item, no PO). A print date on the row no
+        # longer disqualifies it, and '-' counts as an empty PO. Real
+        # records stay protected by their supplier/item/PO presence.
+        if (any(is_label(c) for c in r) and is_placeholder(rec['po'])
                 and (rec['supplier'] == '' or is_label(rec['supplier']))
                 and (rec['item'] == '' or is_label(rec['item']))):
+            rec['isSummary'] = True
+        elif (is_label(rec['item']) and is_placeholder(rec['po'])
+                and str(get(r, 'date') or '').strip() == ''
+                and is_placeholder(rec['voucher']) and rec['amount'] != 0):
+            # Footer variant: TOTAL label in the item column while the
+            # supplier column repeats the company name.
             rec['isSummary'] = True
         records.append(rec)
     return records, header, preamble
