@@ -446,6 +446,33 @@
 
       </div>
 
+
+
+      <!-- Spend by Department (Horizontal Bar Chart) -->
+
+      <div class="lg:col-span-12 bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
+
+        <div class="flex items-center justify-between mb-4">
+
+          <h2 class="text-sm font-bold text-slateNavy">Spend by Department</h2>
+
+          <p class="text-xs text-gray-500">Total spend by department · amounts on bars</p>
+
+          <span id="departmentCount" class="text-xs text-gray-400"></span>
+
+        </div>
+
+        <div id="departmentChartWrap" class="relative h-64 w-full hidden sm:block">
+
+          <canvas id="departmentChart"></canvas>
+
+        </div>
+
+        <!-- Mobile: ranked list instead of the canvas (no clipped labels) -->
+        <div id="departmentListMobile" class="sm:hidden"></div>
+
+      </div>
+
     </section>
 
     <!-- Interactive Transactions Table -->
@@ -1768,6 +1795,8 @@
 
     let supplierBarChart = null;
 
+    let departmentBarChart = null;
+
 
 
     // Helpers
@@ -2027,7 +2056,63 @@
       }).join('');
     }
 
+    // Mobile department list: rank, name (+ record count), share bar, amount.
+    function renderDepartmentMobile(entries) {
+      const wrap = document.getElementById('departmentListMobile');
+      if (!wrap) return;
+      if (!entries.length) {
+        wrap.innerHTML = '<p class="py-6 text-center text-sm text-gray-400">No department data.</p>';
+        return;
+      }
+      const max = entries[0].total || 1;
+      wrap.innerHTML = entries.map((e, i) => {
+        const pct = Math.max(2, Math.round((e.total / max) * 100));
+        return `
+          <div class="flex items-center gap-3 py-2.5 border-b border-gray-100 last:border-b-0">
+
+            <span class="shrink-0 w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-xs font-bold flex items-center justify-center">${i + 1}</span>
+
+            <div class="min-w-0 flex-1">
+
+              <p class="text-sm font-medium text-slateNavy break-words leading-snug">${escapeHtml(e.label)} <span class="text-gray-400 font-normal text-xs">(${e.count} record${e.count !== 1 ? 's' : ''})</span></p>
+
+              <div class="mt-1.5 h-1.5 w-full rounded-full bg-gray-100 overflow-hidden">
+
+                <div class="h-full" style="width:${pct}%;background:#4F46E5"></div>
+
+              </div>
+
+            </div>
+
+            <span class="shrink-0 text-sm font-semibold text-slateNavy whitespace-nowrap">${compactRM(e.total)}</span>
+
+          </div>`;
+      }).join('');
+    }
+
     function updateCharts(rows) {
+
+      // 3. Spend by Department — aggregated first so the mobile list and
+      //    count label render even when Chart.js failed to load; the
+      //    chart itself is drawn at the end of this function.
+      const departmentMap = new Map();
+      rows.forEach(r => {
+        const key = normDeptKey(r.department);
+        if (!departmentMap.has(key)) {
+          departmentMap.set(key, {
+            label: String(r.department || '').replace(/\s+/g, ' ').trim() || '(No department)',
+            total: 0,
+            count: 0
+          });
+        }
+        const deptEntry = departmentMap.get(key);
+        deptEntry.total += Number(r.amount) || 0;
+        deptEntry.count += 1;
+      });
+      const departmentEntries = [...departmentMap.values()].sort((a, b) => b.total - a.total);
+      renderDepartmentMobile(departmentEntries);
+      const deptCountEl = document.getElementById('departmentCount');
+      if (deptCountEl) deptCountEl.textContent = departmentEntries.length ? `${departmentEntries.length} department${departmentEntries.length !== 1 ? 's' : ''}` : '';
 
       if (typeof Chart === 'undefined') { // CDN blocked/offline: charts are optional, never block the dashboard
         console.warn('Chart.js not loaded \u2014 skipping charts');
@@ -2255,6 +2340,64 @@
       });
 
 
+
+      // 3. Spend by Department (Horizontal Bar sorted descending)
+      try {
+        if (departmentBarChart) departmentBarChart.destroy();
+        departmentBarChart = null;
+        if (departmentEntries.length) {
+          const deptWrap = document.getElementById('departmentChartWrap');
+          if (deptWrap) deptWrap.style.height = Math.min(520, Math.max(260, departmentEntries.length * 36 + 40)) + 'px';
+          const ctxDepartment = document.getElementById('departmentChart').getContext('2d');
+          departmentBarChart = new Chart(ctxDepartment, {
+            type: 'bar',
+            data: {
+              labels: departmentEntries.map(e => e.label),
+              datasets: [{
+                label: 'Spend (RM)',
+                data: departmentEntries.map(e => e.total),
+                backgroundColor: (ctx) => {
+                  const c = ctx.chart;
+                  const g = c.ctx.createLinearGradient(0, 0, c.width, 0);
+                  g.addColorStop(0, '#818CF8');
+                  g.addColorStop(1, '#4F46E5');
+                  return g;
+                },
+                hoverBackgroundColor: '#4F46E5',
+                borderRadius: 8,
+                borderSkipped: false,
+                barThickness: 20
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              layout: { padding: { right: 56 } },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#1F2937',
+                  padding: 10,
+                  displayColors: false,
+                  callbacks: { label: (ctx) => formatRM(ctx.parsed.x) }
+                }
+              },
+              scales: {
+                x: { display: false, beginAtZero: true },
+                y: {
+                  grid: { display: false },
+                  border: { display: false },
+                  ticks: { color: '#374151', font: { size: 12, weight: '500' } }
+                }
+              }
+            },
+            plugins: [barAmounts]
+          });
+        }
+      } catch (e) {
+        console.warn('Spend by Department chart failed:', e);
+      }
 
     }
 
