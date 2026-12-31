@@ -1555,7 +1555,7 @@
         // label sits in ITEM, the supplier column repeats the company name,
         // and the row has no date/PO/voucher of its own). Real records (even
         // with an empty date/PO, or a DEPARTMENT named "TOTAL") are kept.
-        const isLabelCell = (v) => ['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum'].includes(String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
+        const isLabelCell = (v) => { const s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (['total', 'sub total', 'subtotal', 'grand total', 'grandtotal', 'jumlah', 'jumlah keseluruhan', 'jumlah besar', 'total amount', 'total rm', 'total amount rm', 'overall total', 'combined total', 'sum'].includes(s)) return true; const w = s.split(' ').filter(Boolean); return w.length > 1 && w.length <= 4 && ['total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum'].includes(w[0]) && w.slice(1).every(x => ['total', 'subtotal', 'amount', 'rm', 'myr', 'keseluruhan', 'besar', 'all', 'grand'].includes(x)); };
         const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
         const labelHit = r.some(isLabelCell);
         const noPo = isPlaceholderCell(rec.po);

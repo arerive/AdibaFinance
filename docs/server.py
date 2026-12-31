@@ -511,7 +511,16 @@ def rows_to_records(rows):
 
     def is_label(v):
         s = re.sub(r'[^a-z ]', ' ', str(v or '').lower())
-        return re.sub(r'\s+', ' ', s).strip() in _TOTAL_LABELS
+        s = re.sub(r'\s+', ' ', s).strip()
+        if s in _TOTAL_LABELS:
+            return True
+        # Token form: TOTAL/JUMLAH-led labels with only amount/currency
+        # filler after them — "JUMLAH (RM)", "Total Keseluruhan", etc.
+        words = s.split()
+        return (1 < len(words) <= 4
+                and words[0] in ('total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum')
+                and all(w in ('total', 'subtotal', 'amount', 'rm', 'myr',
+                              'keseluruhan', 'besar', 'all', 'grand') for w in words[1:]))
 
     def is_placeholder(v):
         return str(v or '').strip().lower() in _PLACEHOLDERS
