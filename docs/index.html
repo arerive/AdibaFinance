@@ -1427,7 +1427,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r9';
+      text.textContent = s.text + ' · build r10';
       banner.classList.remove('hidden');
     }
 
@@ -2624,11 +2624,13 @@
         });
       });
       const cols = TABLE_CANONICAL_COLUMNS.concat(extra);
-      // Hide Account Code / Submit to Payment when the sheet has no values
-      // for them (e.g. the column was removed from the workbook).
+      // Hide Account Code when the sheet has no values for it (e.g. the
+      // column was removed from the workbook). Submit to Payment always
+      // shows: it is a newly added workflow column that may legitimately
+      // be all-empty for now (dates get filled in as items are submitted),
+      // and hiding it would make it look missing.
       const anyAcc = (records || []).some(r => r && !r.isSummary && String(r.accountCode || '').trim() !== '');
-      const anySubmit = (records || []).some(r => r && !r.isSummary && String(r.submitToPayment || '').trim() !== '');
-      return cols.filter(c => (c.key !== 'accountCode' || anyAcc) && (c.key !== 'submitToPayment' || anySubmit));
+      return cols.filter(c => c.key !== 'accountCode' || anyAcc);
     }
 
     function tableHeaderRowHtml(columns) {

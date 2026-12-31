@@ -48,7 +48,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r9-submitpay"
+SERVER_BUILD = "2026-12-31-r10-submitvis"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -1008,7 +1008,7 @@ class Handler(BaseHTTPRequestHandler):
                     if first:
                         sample = {k: first.get(k) for k in ('id', 'date', 'supplier', 'item',
                                                             'department', 'accountCode', 'amount',
-                                                            'po', 'voucher', 'deliveryDate')}
+                                                            'po', 'voucher', 'deliveryDate', 'submitToPayment')}
                     try:
                         raw_rows = read_xlsx_rows(path, default_sheet) if kind == 'xlsx' else read_csv_rows(path)
                         hi = find_header_row(raw_rows)

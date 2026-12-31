@@ -704,7 +704,7 @@
       };
       const s = styles[kind] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
-      box.textContent = s.text + ' · build r9';
+      box.textContent = s.text + ' · build r10';
       banner.classList.remove('hidden');
     }
 
@@ -836,12 +836,13 @@
 
     function renderTable(rows) {
       currentRows = rows;
-      // Hide Account Code / Submit to Payment columns when the linked
-      // sheet has no values for them (e.g. column removed from workbook).
+      // Hide the Account Code column when the linked sheet has no values
+      // for it (e.g. column removed from workbook). Submit to Payment
+      // always shows: it may legitimately be all-empty while items await
+      // submission, and hiding it would make it look missing.
       const showAcc = records.some(r => !r.isSummary && String(accCodeOf(r)).trim() !== '');
-      const showSubmit = records.some(r => !r.isSummary && String(submitOf(r)).trim() !== '');
       document.querySelectorAll('.col-accountcode').forEach(el => { el.style.display = showAcc ? '' : 'none'; });
-      document.querySelectorAll('.col-submitpay').forEach(el => { el.style.display = showSubmit ? '' : 'none'; });
+      document.querySelectorAll('.col-submitpay').forEach(el => { el.style.display = ''; });
       const tbody = document.getElementById('txBody');
       const sorted = rows.filter(r => !r.isSummary).slice().sort((a, b) => numericId(a) - numericId(b));
       const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
