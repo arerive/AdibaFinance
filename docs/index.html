@@ -36,6 +36,12 @@
       table.responsive-table td:not([colspan])::before { content: attr(data-label); flex-shrink: 0; font-weight: 600; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #9CA3AF; text-align: left; }
       table.responsive-table td[colspan] { display: block; text-align: center; padding: 28px 16px; }
     }
+    /* Desktop table: cell text must never spill onto the neighbouring
+       column (nowrap headers/dates/amounts overflowed when the page
+       was squeezed into a centred 1280px column). */
+    @media (min-width: 640px) {
+      table.responsive-table th, table.responsive-table td { overflow: hidden; }
+    }
   </style>
 
   <!-- Chart.js CDN -->
@@ -127,7 +133,7 @@
 
   <header class="bg-slateNavy text-white shadow-md sticky top-0 z-30">
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+    <div class="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
 
       <div class="flex items-center gap-3">
 
@@ -213,7 +219,7 @@
 
 
   <!-- Data source status banner -->
-  <div id="dataSourceBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+  <div id="dataSourceBanner" class="hidden max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
 
     <div id="dataSourceBox" class="rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2">
 
@@ -227,7 +233,7 @@
 
   <!-- Main Content -->
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+  <main class="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
     <div id="noDataHelp" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm">
       <div class="flex items-start gap-3">
         <p id="noDataHelpText" class="flex-1 leading-relaxed"></p>
@@ -511,10 +517,10 @@
             <col style="width:5.31%" />
             <col style="width:5.31%" />
             <col style="width:9.73%" />
-            <col style="width:11.50%" />
+            <col style="width:10.62%" />
             <col style="width:7.96%" />
             <col style="width:8.85%" />
-            <col style="width:8.85%" />
+            <col style="width:9.73%" />
             <col style="width:7.96%" />
             <col style="width:8.85%" />
             <col style="width:9.73%" />
@@ -1431,7 +1437,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r11';
+      text.textContent = s.text + ' · build r12';
       banner.classList.remove('hidden');
     }
 
@@ -2701,7 +2707,7 @@
       // count collapse to zero width (Delivery Date disappeared that way).
       const colgroup = document.getElementById('transactionsColgroup');
       if (colgroup) {
-        const widths = { id: 4, __actions: 6, date: 6, supplier: 11, item: 13, department: 9, accountCode: 10, amount: 10, po: 9, voucher: 10, deliveryDate: 11, submitToPayment: 14 };
+        const widths = { id: 4, __actions: 6, date: 6, supplier: 11, item: 12, department: 9, accountCode: 10, amount: 11, po: 9, voucher: 10, deliveryDate: 11, submitToPayment: 14 };
         const raws = columns.map(c => widths[c.key] || 9);
         const sumW = raws.reduce((a, b) => a + b, 0) || 1;
         colgroup.innerHTML = raws.map(w => `<col style="width:${(w / sumW * 100).toFixed(2)}%" />`).join('');
