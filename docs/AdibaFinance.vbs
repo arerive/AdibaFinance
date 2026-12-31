@@ -5,7 +5,8 @@
 ' Python 3, this hands over to AdibaFinance.bat, which downloads a
 ' portable Python into the .python-embed folder next to this script
 ' (no installer, no winget, nothing installed system-wide), then starts
-' the site. If the server is already running, this just opens the browser.
+' the site. Any older server on port 8000 is stopped first, so the
+' latest code always runs (a stale hidden server would keep old data).
 Option Explicit
 Dim sh, fso, docsDir, launched, portablePyW, portablePy
 Set sh = CreateObject("WScript.Shell")
@@ -13,6 +14,13 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 docsDir = fso.GetParentFolderName(WScript.ScriptFullName)
 sh.CurrentDirectory = docsDir
 launched = False
+
+' Restart fresh: kill any older server still holding port 8000, or the
+' new process exits on "address in use" and the OLD code keeps serving.
+On Error Resume Next
+sh.Run "cmd /c for /f ""tokens=5"" %a in ('netstat -ano ^| findstr :8000 ^| findstr LISTENING') do taskkill /PID %a /F >nul 2>&1", 0, True
+On Error Goto 0
+WScript.Sleep 800
 
 ' Start hidden, trying in order: pyw (py launcher), pythonw (Python on
 ' PATH), then the portable Python in .python-embed (downloaded earlier

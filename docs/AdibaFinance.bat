@@ -17,6 +17,11 @@ set "EMBED_DIR=%~dp0.python-embed"
 set "EMBED_PY=%EMBED_DIR%\python.exe"
 set "EMBED_ZIP=%TEMP%\adibafinance-python-embed.zip"
 
+rem --- restart fresh: stop any older server still on port 8000 so the
+rem --- latest code runs (a stale hidden server keeps serving old data)
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :8000 ^| findstr LISTENING') do taskkill /PID %%a /F >nul 2>&1
+timeout /t 1 /nobreak >nul
+
 rem --- 1. portable copy from a previous run ---
 if exist "%EMBED_PY%" goto run_portable
 

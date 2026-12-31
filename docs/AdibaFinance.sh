@@ -74,10 +74,12 @@ if [ -z "$PY" ]; then
     exit 1
 fi
 
-if ! curl -s -o /dev/null http://127.0.0.1:8000/api/procurement 2>/dev/null; then
-    nohup "$PY" server.py >/dev/null 2>&1 &
-    sleep 1
-fi
+# Restart fresh: stop any older server so the latest code runs (a stale
+# server would keep serving old data on port 8000).
+pkill -f "server\.py" 2>/dev/null
+sleep 1
+nohup "$PY" server.py >/dev/null 2>&1 &
+sleep 1
 
 if command -v open >/dev/null 2>&1; then
     open http://localhost:8000/
