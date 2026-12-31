@@ -1418,7 +1418,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r6';
+      text.textContent = s.text + ' · build r7';
       banner.classList.remove('hidden');
     }
 
@@ -2723,6 +2723,8 @@
             <td data-label="Description Item" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.item)}</td>
 
             <td data-label="Department" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.department || '')}</td>
+
+            <td data-label="Account Code" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(row.accountCode || '')}</td>
 
             <td data-label="Amount (RM)" class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(row.amount)}</td>
 
