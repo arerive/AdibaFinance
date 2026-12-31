@@ -37,6 +37,7 @@ import io
 import json
 import os
 import re
+import socket
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -48,7 +49,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r14-submitdate"
+SERVER_BUILD = "2026-12-31-r15-phoneaccess"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -1125,12 +1126,38 @@ class Handler(BaseHTTPRequestHandler):
         print("[server] " + (fmt % args))
 
 
+def _lan_ipv4s():
+    """This PC's usable LAN IPv4 addresses (for opening the dashboard
+    from a phone/tablet on the same Wi-Fi when HOST is not localhost)."""
+    ips = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ips.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    return [ip for ip in ips
+            if not ip.startswith("127.") and not ip.startswith("169.254.")]
+
+
 def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     if not os.path.exists(DATA_FILE):
         write_data([])
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"[server] Finance Database System live at http://localhost:{PORT}/  (Ctrl+C to stop)")
+    if HOST not in ("127.0.0.1", "localhost", "::1"):
+        for ip in _lan_ipv4s():
+            print(f"[server] Phone/tablet on same Wi-Fi: http://{ip}:{PORT}/")
+        print("[server] NOTE: anyone on this network can open/edit the data (no real password). Home Wi-Fi only - never port-forward.")
     _, _, linked_name = linked_file()
     if linked_name:
         sheets = linked_sheet_names()

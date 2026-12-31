@@ -23,6 +23,15 @@
 - None needed: the server listens on `127.0.0.1` (this PC only), so
   anyone who can use your PC/browser can open the dashboard.
   Set `HOST=0.0.0.0` only if you intentionally want LAN access.
+- Phone access (opt-in): `docs/Phone-Access.bat` starts the same
+  server bound to the local network so an Android/iPhone on the
+  SAME Wi-Fi can open `http://<this-PC's-Wi-Fi-IP>:8000/` (the server
+  window prints the address; edits from the phone save back to this
+  PC's database file). There is still no real login - anyone on that
+  Wi-Fi could open/edit the data, so use it only on a trusted home
+  network, never port-forward the router. For access from outside
+  home, put PC and phone on a private overlay VPN (e.g. Tailscale)
+  and use Phone-Access the same way.
 - The optional passcode gate (`GATE_PASSCODE` in each HTML file) is
   cosmetic — it hides the UI from casual onlookers but provides no
   real protection.
