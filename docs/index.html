@@ -886,6 +886,7 @@
 
     const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'];
     const isAccountCodeKey = (k) => { const n = normHeader(k); return ACCOUNT_CODE_KEYS.includes(n) || (n.includes('account') && n.includes('code')) || (n.includes('akaun') && n.includes('kod')); };
+    const isSubmitKey = (k) => { const n = normHeader(k); return ['submittopayment', 'submitpayment', 'submitteddate', 'submitdate'].includes(n) || (n.includes('submit') && n.includes('payment')); };
 
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
@@ -900,6 +901,7 @@
           voucher: r.voucher != null ? String(r.voucher) : '',
           department: String(r.department || ''),
           accountCode: String(r.accountCode || ''),
+          submitToPayment: String(r.submitToPayment || ''),
           deliveryDate: String(r.deliveryDate || '')
         };
         // Preserve any extra columns so saves don't lose them.
@@ -912,6 +914,11 @@
           if (k) rec.accountCode = String(r[k]);
         }
         Object.keys(rec).forEach(k => { if (k !== 'accountCode' && isAccountCodeKey(k)) delete rec[k]; });
+        if (!rec.submitToPayment) {
+          const sk = Object.keys(r).find(k => isSubmitKey(k) && String(r[k] == null ? '' : r[k]) !== '');
+          if (sk) rec.submitToPayment = String(r[sk]);
+        }
+        Object.keys(rec).forEach(k => { if (k !== 'submitToPayment' && isSubmitKey(k)) delete rec[k]; });
         return rec;
       });
       return flagSummaryRecords(repairShiftedRecords(mapped));
@@ -1065,6 +1072,7 @@
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount', totalamount: 'amount', amountdue: 'amount', netamount: 'amount', grandtotal: 'amount',
       department: 'department', dept: 'department', departmentname: 'department', division: 'department',
       accountcode: 'accountCode', acccode: 'accountCode', accountno: 'accountCode', accountnumber: 'accountCode', glcode: 'accountCode', kodakaun: 'accountCode', account: 'accountCode',
+      lastdeliverydate: 'deliveryDate', lastdelivery: 'deliveryDate', submittopayment: 'submitToPayment', submitpayment: 'submitToPayment', submitteddate: 'submitToPayment', submitdate: 'submitToPayment',
       deliverydate: 'deliveryDate', deliverdate: 'deliveryDate', receivedate: 'deliveryDate', delivery: 'deliveryDate',
       po: 'po', ponumber: 'po', pono: 'po', purchaseorder: 'po', purchaseorderno: 'po', purchaseordernumber: 'po', ordeno: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher', voucherref: 'voucher', pvno: 'voucher',
@@ -1419,7 +1427,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r8';
+      text.textContent = s.text + ' · build r9';
       banner.classList.remove('hidden');
     }
 
@@ -1726,6 +1734,7 @@
           item: String(get(canonIdx.item)).trim(),
           department: String(get(canonIdx.department)).trim(),
           accountCode: String(get(canonIdx.accountCode)).trim(),
+          submitToPayment: toIsoDate(get(canonIdx.submitToPayment)),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
           voucher: String(get(canonIdx.voucher)).trim(),
@@ -2598,7 +2607,8 @@
       { key: 'amount', label: 'Amount (RM)' },
       { key: 'po', label: 'PO Number' },
       { key: 'voucher', label: 'Voucher No.' },
-      { key: 'deliveryDate', label: 'Delivery Date' }
+      { key: 'deliveryDate', label: 'Delivery Date' },
+      { key: 'submitToPayment', label: 'Submit to Payment' }
     ];
 
     function buildTableColumns(records) {
@@ -2613,7 +2623,12 @@
           extra.push({ key: k, label: k, extra: true });
         });
       });
-      return TABLE_CANONICAL_COLUMNS.concat(extra);
+      const cols = TABLE_CANONICAL_COLUMNS.concat(extra);
+      // Hide Account Code / Submit to Payment when the sheet has no values
+      // for them (e.g. the column was removed from the workbook).
+      const anyAcc = (records || []).some(r => r && !r.isSummary && String(r.accountCode || '').trim() !== '');
+      const anySubmit = (records || []).some(r => r && !r.isSummary && String(r.submitToPayment || '').trim() !== '');
+      return cols.filter(c => (c.key !== 'accountCode' || anyAcc) && (c.key !== 'submitToPayment' || anySubmit));
     }
 
     function tableHeaderRowHtml(columns) {
@@ -2662,6 +2677,11 @@
 
     const VISIBLE_ROWS = 25; // full list lives on transactions.html
 
+    function submitDisplay(v) {
+      const s = String(v == null ? '' : v).trim();
+      return /^\d{4}-\d{2}-\d{2}/.test(s) ? formatDateDisplay(s) : s;
+    }
+
     function updateTable(rows) {
 
       const tbody = document.getElementById('transactionsBody');
@@ -2675,7 +2695,7 @@
       // count collapse to zero width (Delivery Date disappeared that way).
       const colgroup = document.getElementById('transactionsColgroup');
       if (colgroup) {
-        const widths = { id: 5, __actions: 7, date: 8, supplier: 14, item: 15, department: 9, accountCode: 9, amount: 11, po: 9, voucher: 7, deliveryDate: 6 };
+        const widths = { id: 5, __actions: 7, date: 8, supplier: 14, item: 15, department: 9, accountCode: 9, amount: 11, po: 9, voucher: 7, deliveryDate: 6, submitToPayment: 9 };
         const raws = columns.map(c => widths[c.key] || 9);
         const sumW = raws.reduce((a, b) => a + b, 0) || 1;
         colgroup.innerHTML = raws.map(w => `<col style="width:${(w / sumW * 100).toFixed(2)}%" />`).join('');
@@ -2736,7 +2756,7 @@
 
             <td data-label="Department" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(row.department || '')}</td>
 
-            <td data-label="Account Code" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(row.accountCode || '')}</td>
+            ${columns.some(c => c.key === 'accountCode') ? `<td data-label="Account Code" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(row.accountCode || '')}</td>` : ''}
 
             <td data-label="Amount (RM)" class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(row.amount)}</td>
 
@@ -2745,6 +2765,8 @@
             <td data-label="Voucher No." class="px-2.5 py-2.5 font-mono text-xs break-words ${row.voucher ? 'text-statusPaid font-semibold' : 'text-gray-400 italic'}">${row.voucher ? escapeHtml(row.voucher) : '—'}</td>
 
             <td data-label="Delivery Date" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(row.deliveryDate))}</td>
+
+            ${columns.some(c => c.key === 'submitToPayment') ? `<td data-label="Submit to Payment" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(submitDisplay(row.submitToPayment))}</td>` : ''}
 
             ${extraTableCellsHtml(row, columns)}
           </tr>

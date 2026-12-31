@@ -48,7 +48,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 # Shown by /api/meta so it's obvious which server code is live: if this
 # tag is missing/stale in the browser, an old server process is still
 # holding port 8000 and must be restarted (stop-site, then the launcher).
-SERVER_BUILD = "2026-12-31-r8-colgroup"
+SERVER_BUILD = "2026-12-31-r9-submitpay"
 DATA_FILE = os.path.join(DATA_DIR, "procurement.json")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -80,7 +80,8 @@ HEADER_ALIASES = {
     'department': 'department', 'dept': 'department', 'departmentname': 'department', 'division': 'department', 'jabatan': 'department', 'bahagian': 'department',
     'accountcode': 'accountCode', 'acccode': 'accountCode', 'accountno': 'accountCode', 'accountnumber': 'accountCode', 'glcode': 'accountCode', 'kodakaun': 'accountCode', 'account': 'accountCode',
     'code': 'accountCode', 'accno': 'accountCode', 'coa': 'accountCode', 'accountid': 'accountCode', 'accountref': 'accountCode', 'acc': 'accountCode', 'ac': 'accountCode', 'acno': 'accountCode', 'acnumber': 'accountCode', 'akaun': 'accountCode', 'noakaun': 'accountCode', 'glaccount': 'accountCode',
-    'deliverydate': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
+    'submittopayment': 'submitToPayment', 'submitpayment': 'submitToPayment', 'submitteddate': 'submitToPayment', 'submitdate': 'submitToPayment',
+    'deliverydate': 'deliveryDate', 'lastdeliverydate': 'deliveryDate', 'lastdelivery': 'deliveryDate', 'deliverdate': 'deliveryDate', 'receivedate': 'deliveryDate', 'receiveddate': 'deliveryDate', 'delivery': 'deliveryDate', 'tarikhserahan': 'deliveryDate', 'tarikhpenghantaran': 'deliveryDate', 'tarikhterima': 'deliveryDate',
     'po': 'po', 'ponumber': 'po', 'pono': 'po', 'nopo': 'po', 'purchaseorder': 'po', 'purchaseorderno': 'po', 'purchaseordernumber': 'po', 'ordeno': 'po',
     'voucher': 'voucher', 'vouchernumber': 'voucher', 'voucherno': 'voucher', 'voucherref': 'voucher', 'pvno': 'voucher', 'pv': 'voucher', 'nobaucer': 'voucher', 'baucer': 'voucher',
 }
@@ -493,12 +494,14 @@ def rows_to_records(rows):
     _ACC_FUZZY = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'}
     for idx, h in enumerate(header):
         key = HEADER_ALIASES.get(norm_header(h))
-        if not key and 'accountCode' not in canon:
-            # Fuzzy account-code header ("ACC. CODE", "Account Code (GL)",
-            # "Kod Akaun ..."): take values from the sheet as accountCode.
+        if not key:
             n = norm_header(h)
-            if n in _ACC_FUZZY or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n):
+            if 'accountCode' not in canon and (n in _ACC_FUZZY or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n)):
+                # Fuzzy account-code header ("ACC. CODE", "Account Code (GL)",
+                # "Kod Akaun ..."): take values from the sheet as accountCode.
                 key = 'accountCode'
+            elif 'submitToPayment' not in canon and 'submit' in n and 'payment' in n:
+                key = 'submitToPayment'
         if key and key not in canon:
             canon[key] = idx
         elif str(h or '').strip() != '':
@@ -649,6 +652,7 @@ def rows_to_records(rows):
             'item': str(get(r, 'item') or '').strip(),
             'department': str(get(r, 'department') or '').strip(),
             'accountCode': str(get(r, 'accountCode') or '').strip(),
+            'submitToPayment': to_iso_date(get(r, 'submitToPayment')),
             'amount': parse_amount(get(r, 'amount')),
             'po': str(get(r, 'po') or '').strip(),
             'voucher': str(get(r, 'voucher') or '').strip(),
@@ -726,9 +730,13 @@ def _num_or_blank(v):
 def records_to_rows(records, header, preamble):
     """Map dashboard records back onto the file's own header layout."""
     _ACC_KEYS = {'accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'}
+    _SUB_KEYS = {'submittopayment', 'submitpayment', 'submitteddate', 'submitdate'}
     def _is_acc_key(k):
         n = norm_header(k)
         return n in _ACC_KEYS or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n)
+    def _is_submit_key(k):
+        n = norm_header(k)
+        return n in _SUB_KEYS or ('submit' in n and 'payment' in n)
     fields = [HEADER_ALIASES.get(norm_header(h)) for h in header]
     if 'accountCode' not in fields:
         for j, h in enumerate(header):
@@ -736,12 +744,20 @@ def records_to_rows(records, header, preamble):
             if n in _ACC_KEYS or ('account' in n and 'code' in n) or ('akaun' in n and 'kod' in n):
                 fields[j] = 'accountCode'
                 break
+    if 'submitToPayment' not in fields:
+        for j, h in enumerate(header):
+            n = norm_header(h)
+            if n in _SUB_KEYS or ('submit' in n and 'payment' in n):
+                fields[j] = 'submitToPayment'
+                break
     known = {f for f in fields if f}
     extra_names = []
     for rec in records:
         for k in rec.keys():
             if (k != 'isSummary' and k not in known and k not in header and k not in extra_names
-                    and not (_is_acc_key(k) and 'accountCode' in known)):
+                    and k not in ('accountCode', 'submitToPayment')
+                    and not (_is_acc_key(k) and 'accountCode' in known)
+                    and not (_is_submit_key(k) and 'submitToPayment' in known)):
                 extra_names.append(k)
     out = [list(r) for r in preamble]
     out.append(list(header) + extra_names)
@@ -754,6 +770,11 @@ def records_to_rows(records, header, preamble):
                     # Older saves may carry the legacy "ACCOUNT CODE" key.
                     for k in rec.keys():
                         if _is_acc_key(k) and str(rec.get(k) or '') != '':
+                            v = rec[k]
+                            break
+                if (v == '' or v is None) and f == 'submitToPayment':
+                    for k in rec.keys():
+                        if _is_submit_key(k) and str(rec.get(k) or '') != '':
                             v = rec[k]
                             break
                 if f in ('amount', 'id'):

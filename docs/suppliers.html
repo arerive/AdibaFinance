@@ -150,6 +150,7 @@
       item: 'item', descriptionitem: 'item', itemdescription: 'item', description: 'item',
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
       accountcode: 'accountCode', acccode: 'accountCode', accountno: 'accountCode', accountnumber: 'accountCode', glcode: 'accountCode', kodakaun: 'accountCode', account: 'accountCode',
+      lastdeliverydate: 'deliveryDate', lastdelivery: 'deliveryDate', submittopayment: 'submitToPayment', submitpayment: 'submitToPayment', submitteddate: 'submitToPayment', submitdate: 'submitToPayment',
       po: 'po', ponumber: 'po', pono: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher',
       dateddmmyyyy: 'date', tarikh: 'date', tarikhbayaran: 'date', pembekal: 'supplier', namapembekal: 'supplier', companyname: 'supplier', syarikat: 'supplier', namasyarikat: 'supplier',
@@ -254,6 +255,7 @@
           supplier: String(get(canonIdx.supplier)).trim(),
           item: String(get(canonIdx.item)).trim(),
           accountCode: String(get(canonIdx.accountCode)).trim(),
+          submitToPayment: String(get(canonIdx.submitToPayment)).trim(),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
           voucher: String(get(canonIdx.voucher)).trim()
@@ -303,6 +305,7 @@
 
     const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'];
     const isAccountCodeKey = (k) => { const n = normHeader(k); return ACCOUNT_CODE_KEYS.includes(n) || (n.includes('account') && n.includes('code')) || (n.includes('akaun') && n.includes('kod')); };
+    const isSubmitKey = (k) => { const n = normHeader(k); return ['submittopayment', 'submitpayment', 'submitteddate', 'submitdate'].includes(n) || (n.includes('submit') && n.includes('payment')); };
 
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
@@ -316,7 +319,8 @@
           po: String(r.po || ''),
           voucher: r.voucher != null ? String(r.voucher) : '',
           department: String(r.department || ''),
-          accountCode: String(r.accountCode || '')
+          accountCode: String(r.accountCode || ''),
+          submitToPayment: String(r.submitToPayment || '')
         };
         // Preserve any extra columns so saves don't lose them.
         Object.keys(r).forEach(k => { if (!(k in rec)) rec[k] = r[k]; });
@@ -328,6 +332,11 @@
           if (k) rec.accountCode = String(r[k]);
         }
         Object.keys(rec).forEach(k => { if (k !== 'accountCode' && isAccountCodeKey(k)) delete rec[k]; });
+        if (!rec.submitToPayment) {
+          const sk = Object.keys(r).find(k => isSubmitKey(k) && String(r[k] == null ? '' : r[k]) !== '');
+          if (sk) rec.submitToPayment = String(r[sk]);
+        }
+        Object.keys(rec).forEach(k => { if (k !== 'submitToPayment' && isSubmitKey(k)) delete rec[k]; });
         return rec;
       });
       return flagSummaryRecords(repairShiftedRecords(mapped));
@@ -434,7 +443,7 @@
       };
       const s = styles[kind] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
-      box.textContent = s.text + ' · build r8';
+      box.textContent = s.text + ' · build r9';
       banner.classList.remove('hidden');
     }
 

@@ -112,16 +112,17 @@
         <table class="responsive-table w-full table-fixed divide-y divide-gray-200 text-sm">
           <colgroup>
             <col style="width:5%" />
+            <col style="width:6%" />
             <col style="width:7%" />
-            <col style="width:8%" />
+            <col style="width:13%" />
             <col style="width:14%" />
-            <col style="width:15%" />
-            <col style="width:9%" />
-            <col style="width:9%" />
-            <col style="width:11%" />
-            <col style="width:9%" />
+            <col style="width:8%" />
+            <col class="col-accountcode" style="width:8%" />
+            <col style="width:10%" />
+            <col style="width:8%" />
             <col style="width:7%" />
             <col style="width:6%" />
+            <col class="col-submitpay" style="width:8%" />
           </colgroup>
           <thead class="bg-gray-50">
             <tr>
@@ -131,11 +132,12 @@
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Supplier Name</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Description Item</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Department</th>
-              <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Account Code</th>
+              <th class="col-accountcode px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Account Code</th>
               <th class="px-2.5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Amount (RM)</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">PO Number</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Voucher No.</th>
               <th class="px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Delivery Date</th>
+              <th class="col-submitpay px-2.5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Submit to Payment</th>
             </tr>
           </thead>
           <tbody id="txBody" class="divide-y divide-gray-100 bg-white"></tbody>
@@ -229,6 +231,14 @@
           <label for="editAccountCode" class="block text-xs font-semibold text-gray-600 mb-1">Account Code</label>
 
           <input id="editAccountCode" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div>
+
+          <label for="editSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+
+          <input id="editSubmitToPayment" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
         </div>
 
@@ -394,6 +404,7 @@
       amount: 'amount', amountrm: 'amount', total: 'amount', totalrm: 'amount', totalamountrm: 'amount',
       department: 'department', dept: 'department',
       accountcode: 'accountCode', acccode: 'accountCode', accountno: 'accountCode', accountnumber: 'accountCode', glcode: 'accountCode', kodakaun: 'accountCode', account: 'accountCode',
+      lastdeliverydate: 'deliveryDate', lastdelivery: 'deliveryDate', submittopayment: 'submitToPayment', submitpayment: 'submitToPayment', submitteddate: 'submitToPayment', submitdate: 'submitToPayment',
       deliverydate: 'deliveryDate', deliverdate: 'deliveryDate',
       po: 'po', ponumber: 'po', pono: 'po',
       voucher: 'voucher', vouchernumber: 'voucher', voucherno: 'voucher',
@@ -502,6 +513,7 @@
           item: String(get(canonIdx.item)).trim(),
           department: String(get(canonIdx.department)).trim(),
           accountCode: String(get(canonIdx.accountCode)).trim(),
+          submitToPayment: toIsoDate(get(canonIdx.submitToPayment)),
           amount: parseAmount(get(canonIdx.amount)),
           po: String(get(canonIdx.po)).trim(),
           voucher: String(get(canonIdx.voucher)).trim(),
@@ -553,6 +565,7 @@
 
     const ACCOUNT_CODE_KEYS = ['accountcode', 'acccode', 'accountno', 'accountnumber', 'glcode', 'kodakaun', 'account', 'code', 'accno', 'coa', 'accountid', 'accountref', 'acc', 'ac', 'acno', 'acnumber', 'akaun', 'noakaun', 'glaccount'];
     const isAccountCodeKey = (k) => { const n = normHeader(k); return ACCOUNT_CODE_KEYS.includes(n) || (n.includes('account') && n.includes('code')) || (n.includes('akaun') && n.includes('kod')); };
+    const isSubmitKey = (k) => { const n = normHeader(k); return ['submittopayment', 'submitpayment', 'submitteddate', 'submitdate'].includes(n) || (n.includes('submit') && n.includes('payment')); };
 
     function normalizeRecords(arr) {
       const list = Array.isArray(arr) ? arr : (arr && Array.isArray(arr.records) ? arr.records : []);
@@ -567,6 +580,7 @@
           voucher: r.voucher != null ? String(r.voucher) : '',
           department: String(r.department || ''),
           accountCode: String(r.accountCode || ''),
+          submitToPayment: String(r.submitToPayment || ''),
           deliveryDate: String(r.deliveryDate || '')
         };
         // Preserve any extra columns so saves don't lose them.
@@ -579,6 +593,11 @@
           if (k) rec.accountCode = String(r[k]);
         }
         Object.keys(rec).forEach(k => { if (k !== 'accountCode' && isAccountCodeKey(k)) delete rec[k]; });
+        if (!rec.submitToPayment) {
+          const sk = Object.keys(r).find(k => isSubmitKey(k) && String(r[k] == null ? '' : r[k]) !== '');
+          if (sk) rec.submitToPayment = String(r[sk]);
+        }
+        Object.keys(rec).forEach(k => { if (k !== 'submitToPayment' && isSubmitKey(k)) delete rec[k]; });
         return rec;
       });
       return flagSummaryRecords(repairShiftedRecords(mapped));
@@ -685,7 +704,7 @@
       };
       const s = styles[kind] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm ' + s.cls;
-      box.textContent = s.text + ' · build r8';
+      box.textContent = s.text + ' · build r9';
       banner.classList.remove('hidden');
     }
 
@@ -796,6 +815,18 @@
 
     // Account code value for display/edit: canonical field first, then
     // any sheet column whose header looks like an account code.
+    function submitOf(r) {
+      if (!r) return '';
+      if (r.submitToPayment) return String(r.submitToPayment);
+      const k = Object.keys(r).find(k => isSubmitKey(k) && String(r[k] == null ? '' : r[k]) !== '');
+      return k ? String(r[k]) : '';
+    }
+
+    function submitDisplay(v) {
+      const s = String(v == null ? '' : v).trim();
+      return /^\d{4}-\d{2}-\d{2}/.test(s) ? formatDateDisplay(s) : s;
+    }
+
     function accCodeOf(r) {
       if (!r) return '';
       if (r.accountCode) return String(r.accountCode);
@@ -805,6 +836,12 @@
 
     function renderTable(rows) {
       currentRows = rows;
+      // Hide Account Code / Submit to Payment columns when the linked
+      // sheet has no values for them (e.g. column removed from workbook).
+      const showAcc = records.some(r => !r.isSummary && String(accCodeOf(r)).trim() !== '');
+      const showSubmit = records.some(r => !r.isSummary && String(submitOf(r)).trim() !== '');
+      document.querySelectorAll('.col-accountcode').forEach(el => { el.style.display = showAcc ? '' : 'none'; });
+      document.querySelectorAll('.col-submitpay').forEach(el => { el.style.display = showSubmit ? '' : 'none'; });
       const tbody = document.getElementById('txBody');
       const sorted = rows.filter(r => !r.isSummary).slice().sort((a, b) => numericId(a) - numericId(b));
       const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
@@ -812,7 +849,7 @@
       document.getElementById('txCountLabel').textContent = sorted.length.toLocaleString('en-MY') + ' record' + (sorted.length !== 1 ? 's' : '')
         + (totalPages > 1 ? ` · page ${currentPage} of ${totalPages}` : '');
       if (!sorted.length) {
-        tbody.innerHTML = '<tr><td colspan="11" class="px-4 py-10 text-center text-gray-400 text-sm">' + (records.length === 0 ? 'No data loaded — open the dashboard and load your database there first.' : 'No transactions match your search.') + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="px-4 py-10 text-center text-gray-400 text-sm">' + (records.length === 0 ? 'No data loaded — open the dashboard and load your database there first.' : 'No transactions match your search.') + '</td></tr>';
         renderPager(1);
         return;
       }
@@ -844,11 +881,12 @@
           <td data-label="Supplier Name" class="px-2.5 py-2.5 font-medium text-slateNavy break-words">${escapeHtml(r.supplier)}</td>
           <td data-label="Description Item" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.item)}</td>
           <td data-label="Department" class="px-2.5 py-2.5 text-gray-700 break-words">${escapeHtml(r.department || '')}</td>
-          <td data-label="Account Code" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(accCodeOf(r))}</td>
+          <td data-label="Account Code" class="col-accountcode px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(accCodeOf(r))}</td>
           <td data-label="Amount (RM)" class="px-2.5 py-2.5 text-right font-semibold text-slateNavy whitespace-nowrap">${formatRM(r.amount)}</td>
           <td data-label="PO Number" class="px-2.5 py-2.5 font-mono text-xs text-gray-700 break-words">${escapeHtml(r.po)}</td>
           <td data-label="Voucher No." class="px-2.5 py-2.5 font-mono text-xs break-words ${r.voucher ? 'text-brandTeal font-semibold' : 'text-gray-400 italic'}">${r.voucher ? escapeHtml(r.voucher) : '—'}</td>
           <td data-label="Delivery Date" class="px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(formatDateDisplay(r.deliveryDate))}</td>
+          <td data-label="Submit to Payment" class="col-submitpay px-2.5 py-2.5 text-gray-700 whitespace-nowrap">${escapeHtml(submitDisplay(submitOf(r)))}</td>
         </tr>
       `).join('');
       renderPager(totalPages);
@@ -860,7 +898,7 @@
       if (!q) { renderTable(records); return; }
       const filtered = records.filter(r => {
         if (r.isSummary) return false;
-        const hay = `${r.id} ${formatDateDisplay(r.date)} ${r.supplier} ${r.item} ${r.department || ''} ${r.accountCode || ''} ${r.po} ${r.voucher} ${formatDateDisplay(r.deliveryDate)}`.toLowerCase();
+        const hay = `${r.id} ${formatDateDisplay(r.date)} ${r.supplier} ${r.item} ${r.department || ''} ${r.accountCode || ''} ${r.submitToPayment || ''} ${r.po} ${r.voucher} ${formatDateDisplay(r.deliveryDate)}`.toLowerCase();
         return hay.includes(q);
       });
       renderTable(filtered);
@@ -903,6 +941,7 @@
       document.getElementById('editItem').value = row.item || '';
       document.getElementById('editDepartment').value = row.department || '';
       document.getElementById('editAccountCode').value = accCodeOf(row);
+      document.getElementById('editSubmitToPayment').value = submitOf(row);
       document.getElementById('editAmount').value = row.amount != null ? row.amount : '';
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
@@ -959,6 +998,7 @@
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
       row.accountCode = document.getElementById('editAccountCode').value.trim();
+      row.submitToPayment = document.getElementById('editSubmitToPayment').value.trim();
       row.amount = parseFloat(document.getElementById('editAmount').value) || 0;
       row.po = document.getElementById('editPo').value.trim();
       row.voucher = document.getElementById('editVoucher').value.trim();
