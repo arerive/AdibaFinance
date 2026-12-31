@@ -464,7 +464,7 @@
 
         <span id="tableCountBadge" class="inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
 
-          24 records
+          0 records
 
         </span>
 
@@ -544,6 +544,118 @@
 
 
   <!-- Add New Entry Modal -->
+
+  <div id="addEntryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+
+      <div class="bg-slateNavy text-white px-5 py-4 flex items-center justify-between">
+
+        <h3 class="text-base font-bold">Add New Entry</h3>
+
+        <button id="closeAddModalBtn" class="text-gray-300 hover:text-white cursor-pointer text-xl leading-none">&times;</button>
+
+      </div>
+
+      <form id="addEntryForm" class="p-5 space-y-4">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Date (dd/mm/yyyy)</label>
+
+            <div class="flex gap-2">
+              <select id="newDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="newDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="newDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
+
+          </div>
+
+          <div>
+
+            <label for="newAmount" class="block text-xs font-semibold text-gray-600 mb-1">Amount (RM) *</label>
+
+            <input id="newAmount" type="number" step="0.01" min="0" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div>
+
+          <label for="newSupplier" class="block text-xs font-semibold text-gray-600 mb-1">Supplier Name *</label>
+
+          <input id="newSupplier" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div>
+
+          <label for="newItem" class="block text-xs font-semibold text-gray-600 mb-1">Description Item *</label>
+
+          <input id="newItem" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newDepartment" class="block text-xs font-semibold text-gray-600 mb-1">Department</label>
+
+            <input id="newDepartment" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="newDeliveryDateDd" class="block text-xs font-semibold text-gray-600 mb-1">Delivery Date (dd/mm/yyyy)</label>
+
+            <div class="flex gap-2">
+              <select id="newDeliveryDateDd" class="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Day"></select>
+              <select id="newDeliveryDateMm" class="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Month"></select>
+              <select id="newDeliveryDateYy" class="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" aria-label="Year"></select>
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          <div>
+
+            <label for="newPo" class="block text-xs font-semibold text-gray-600 mb-1">PO Number</label>
+
+            <input id="newPo" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+          <div>
+
+            <label for="newVoucher" class="block text-xs font-semibold text-gray-600 mb-1">Voucher Number</label>
+
+            <input id="newVoucher" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+          </div>
+
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+
+          <button type="button" id="cancelAddModalBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
+
+          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-brandTeal hover:bg-teal-600 cursor-pointer">Add Entry</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
 
   <!-- Edit Transaction Modal -->
 
@@ -2421,6 +2533,7 @@
     function openAddModal() {
 
       const modal = document.getElementById('addEntryModal');
+      if (!modal) return; // missing markup must never throw
 
       fillDateSelects('newDate', new Date().toISOString().slice(0, 10));
 
@@ -2437,12 +2550,14 @@
     function closeAddModal() {
 
       const modal = document.getElementById('addEntryModal');
+      if (!modal) return;
 
       modal.classList.add('hidden');
 
       modal.classList.remove('flex');
 
-      document.getElementById('addEntryForm').reset();
+      const form = document.getElementById('addEntryForm');
+      if (form) form.reset();
 
     }
 
@@ -2584,15 +2699,21 @@
 
 
 
-    // Add Entry Modal Events
+    // Add Entry Modal Events — all guarded: if any of these elements is
+    // ever missing again, the dashboard must still load its data below
+    // (an unguarded listener here previously threw and killed autoload).
 
-    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+    const openAddModalBtnEl = document.getElementById('openAddModalBtn');
+    if (openAddModalBtnEl) openAddModalBtnEl.addEventListener('click', openAddModal);
 
-    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+    const closeAddModalBtnEl = document.getElementById('closeAddModalBtn');
+    if (closeAddModalBtnEl) closeAddModalBtnEl.addEventListener('click', closeAddModal);
 
-    document.getElementById('cancelAddModalBtn').addEventListener('click', closeAddModal);
+    const cancelAddModalBtnEl = document.getElementById('cancelAddModalBtn');
+    if (cancelAddModalBtnEl) cancelAddModalBtnEl.addEventListener('click', closeAddModal);
 
-    document.getElementById('addEntryForm').addEventListener('submit', (e) => {
+    const addEntryFormEl = document.getElementById('addEntryForm');
+    if (addEntryFormEl) addEntryFormEl.addEventListener('submit', (e) => {
 
       e.preventDefault();
 
@@ -2644,15 +2765,52 @@
 
     // Initialize on load
 
-    window.addEventListener('DOMContentLoaded', async () => {
+    let autoLoadStarted = false;
+    async function reloadDataAndRender() {
       lastInitError = '';
       try { await loadData(); } catch (e) { console.error('loadData failed:', e); lastInitError = String((e && e.message) || e); }
       lastSyncedAt = new Date();
       try { populateFilters(); } catch (e) { console.error('populateFilters failed:', e); if (!lastInitError) lastInitError = String((e && e.message) || e); }
       try { renderDashboard(); } catch (e) { console.error('renderDashboard failed:', e); if (!lastInitError) lastInitError = String((e && e.message) || e); }
       updateNoDataHelp();
+    }
+    async function initAutoLoad() {
+      if (autoLoadStarted) return;
+      autoLoadStarted = true;
+      await reloadDataAndRender();
+    }
+    // Autoload the data as soon as the page opens (linked file on the
+    // localhost server -> browser-imported cache -> server records).
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', initAutoLoad);
+    } else {
+      initAutoLoad();
+    }
+    // Autoload edits/imports made in another tab or page of this site
+    // (browser-imported data is shared via localStorage) — no manual
+    // refresh or reopening needed. Debounced: one save writes two keys.
+    let storageReloadTimer = null;
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'pv_imported_csv_records' || e.key === 'pv_imported_csv_name' || e.key === 'pv_linked_sheet') {
+        clearTimeout(storageReloadTimer);
+        storageReloadTimer = setTimeout(reloadDataAndRender, 150);
+      }
     });
 
+  </script>
+  <script>
+    // Autoload watchdog: if the main dashboard script ever fails before
+    // its init runs (data-source banner never populated), retry the load
+    // once instead of leaving placeholder values on screen. In a separate
+    // script block so it still runs even if the main script threw early.
+    setTimeout(function () {
+      var banner = document.getElementById('dataSourceBanner');
+      var txt = document.getElementById('dataSourceText');
+      var loaded = banner && txt && !banner.classList.contains('hidden') && txt.textContent.trim();
+      if (!loaded && typeof window.reloadDataAndRender === 'function') {
+        try { window.reloadDataAndRender(); } catch (e) { /* main script already reported the failure */ }
+      }
+    }, 4000);
   </script>
 
 </body>

@@ -11,8 +11,11 @@ exposes a tiny JSON API so the UI reads and writes *real* data:
 
 LINKED DATABASE FILE (two-way Excel/CSV sync):
 Copy your existing Excel database to docs/data/database.xlsx
-(or a .csv to docs/data/database.csv) and the dashboard loads from
-it; Add/Edit inside the dashboard saves straight back into that
+(or a .csv to docs/data/database.csv) — any other .xlsx/.csv file
+dropped into docs/data is also picked up automatically, in sorted
+order (database.* first), skipping files without recognizable
+headers — and the dashboard loads from it on open, no import
+click needed. Add/Edit inside the dashboard saves straight back into that
 same file (headers, column order, extra columns and any title
 rows are preserved). If the workbook has several sheets (e.g. one
 tab per year), the dashboard shows a tab per sheet and edits save
@@ -77,8 +80,100 @@ HEADER_ALIASES = {
 }
 
 
+_DISCOVERY_CACHE = {}
+
+
+def _data_file_candidates():
+    """Excel/CSV files in docs/data that could autoload, best first."""
+    try:
+        names = os.listdir(DATA_DIR)
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        if name.startswith(('.', '~$')):
+            continue  # hidden files and Excel lock/temp files
+        low = name.lower()
+        if low.endswith(('.xlsx', '.xlsm')):
+            kind = 'xlsx'
+        elif low.endswith('.csv'):
+            kind = 'csv'
+        else:
+            continue
+        p = os.path.join(DATA_DIR, name)
+        if os.path.isfile(p):
+            out.append((p, kind, name))
+
+    def prio(item):
+        # database.* first (original behaviour), then workbooks, then CSVs
+        if item[2].lower().startswith('database.'):
+            rank = 0
+        elif item[1] == 'xlsx':
+            rank = 1
+        else:
+            rank = 2
+        return (rank, item[2].lower())
+
+    out.sort(key=prio)
+    return out
+
+
+def _discover_linked_file():
+    """Autoload fallback: the first usable Excel/CSV in docs/data.
+
+    database.* names are always accepted (their errors surface via the
+    existing warning/toast paths). Any other candidate must actually
+    parse to records with recognizable headers on some sheet, so a
+    stray export dropped in the folder cannot shadow the real data.
+    The choice is cached by file name+size+mtime, so this stays cheap
+    on every /api/meta request and picks up a replaced file at once.
+    """
+    candidates = _data_file_candidates()
+    if not candidates:
+        return None, None, None
+    try:
+        sig = tuple((name, os.stat(path).st_size, os.stat(path).st_mtime_ns)
+                    for path, _, name in candidates)
+    except OSError:
+        sig = None
+    hit = _DISCOVERY_CACHE.get('entry')
+    if sig is not None and hit and hit[0] == sig:
+        return hit[1]
+    chosen = (None, None, None)
+    for path, kind, name in candidates:
+        if name.lower().startswith('database.'):
+            chosen = (path, kind, name)
+            break
+        try:
+            if kind == 'xlsx':
+                ok = False
+                for sheet_name, _part in xlsx_sheet_map(path):
+                    try:
+                        rows_to_records(read_xlsx_rows(path, sheet_name))
+                        ok = True
+                        break
+                    except Exception:
+                        continue
+                if not ok:
+                    continue
+            else:
+                rows_to_records(read_csv_rows(path))
+        except Exception:
+            continue
+        chosen = (path, kind, name)
+        break
+    if sig is not None:
+        _DISCOVERY_CACHE['entry'] = (sig, chosen)
+    return chosen
+
+
 def linked_file():
-    """Return (path, kind, display_name) of the linked DB file, or Nones."""
+    """Return (path, kind, display_name) of the linked DB file, or Nones.
+
+    Order: FINANCE_DB_FILE env, database.xlsx/.xlsm/.csv in docs/data,
+    database.* in the docs folder itself, then autoload discovery of
+    any other usable .xlsx/.csv dropped into docs/data.
+    """
     env = os.environ.get('FINANCE_DB_FILE')
     if env and os.path.isfile(env):
         low = env.lower()
@@ -90,7 +185,11 @@ def linked_file():
         p = os.path.join(DATA_DIR, name)
         if os.path.isfile(p):
             return p, kind, name
-    return None, None, None
+    for name, kind in (('database.xlsx', 'xlsx'), ('database.xlsm', 'xlsx'), ('database.csv', 'csv')):
+        p = os.path.join(ROOT, name)
+        if os.path.isfile(p):
+            return p, kind, name
+    return _discover_linked_file()
 
 
 def linked_warning():
@@ -129,11 +228,15 @@ _COUNTS_CACHE = {}
 def linked_default_sheet():
     """(sheets, default_sheet) for the linked workbook.
 
-    default_sheet is where a fresh visitor should land: the
-    current-year-named sheet if it has records, else the first
-    sheet with records, else the current-year-named sheet, else
-    the first sheet. Counts are cached by file size+mtime so
-    /api/meta stays cheap. ([], None) for csv / no linked file."""
+    default_sheet is where a fresh visitor should land. Sheets are
+    scored by how much they look like transaction data (filled
+    supplier/item/PO/amount/ISO-date cells over non-summary rows),
+    so a Summary/Cover sheet that merely comes first no longer wins
+    over the real data sheet. The current-year-named sheet still
+    wins when it exists and is comparably data-like (>= half the
+    best score), preserving the year-tab behaviour. Counts/scores
+    are cached by file size+mtime so /api/meta stays cheap.
+    ([], None) for csv / no linked file."""
     path, kind, _ = linked_file()
     if not path or kind != 'xlsx':
         return [], None
@@ -147,19 +250,50 @@ def linked_default_sheet():
         return hit[1], hit[2]
     sheets = linked_sheet_names()
     counts = {}
+    scores = {}
     for name in sheets:
         try:
             _, _, _, records, _, _ = read_linked(name)
-            counts[name] = sum(1 for r in records if not r.get('isSummary'))
         except Exception:
             counts[name] = 0
+            scores[name] = 0
+            continue
+        data_recs = [r for r in records if not r.get('isSummary')]
+        counts[name] = len(data_recs)
+        filled = 0
+        for r in data_recs:
+            if str(r.get('supplier') or '').strip():
+                filled += 1
+            if str(r.get('item') or '').strip():
+                filled += 1
+            if str(r.get('po') or '').strip():
+                filled += 1
+            try:
+                if float(r.get('amount') or 0) != 0:
+                    filled += 1
+            except (TypeError, ValueError):
+                pass
+            if re.match(r'^\d{4}-\d{2}-\d{2}$', str(r.get('date') or '')):
+                filled += 1
+        scores[name] = filled
     current = str(datetime.date.today().year)
-    with_data = [s for s in sheets if counts.get(s, 0) > 0]
     by_current = next((s for s in sheets if current in s), None)
+    # Most transaction-looking sheet: most filled signal, then most
+    # records, then earliest in workbook order.
+    best, best_key = None, None
+    for idx, s in enumerate(sheets):
+        if counts.get(s, 0) <= 0:
+            continue
+        cand = (scores.get(s, 0), counts[s], -idx)
+        if best_key is None or cand > best_key:
+            best, best_key = s, cand
     if by_current and counts.get(by_current, 0) > 0:
-        default = by_current
-    elif with_data:
-        default = next((s for s in with_data if current in s), with_data[0])
+        if best is None or best == by_current or scores.get(by_current, 0) * 2 >= scores.get(best, 0):
+            default = by_current
+        else:
+            default = best
+    elif best is not None:
+        default = best
     else:
         default = by_current or (sheets[0] if sheets else None)
     _COUNTS_CACHE['entry'] = (key, sheets, default)

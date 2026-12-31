@@ -10,6 +10,15 @@
   there is no account or sign-in anymore (Google Drive connection
   was removed).
 
+## Portable Python on PCs without Python (no admin)
+- If the PC has no Python 3, the launchers download a portable
+  Python into `docs/.python-embed/` (Windows: official embeddable
+  zip from python.org; Mac/Linux: python-build-standalone from
+  GitHub) and run the server from there. Nothing is installed
+  system-wide and no administrator/UAC prompt is involved; the
+  folder is gitignored and can simply be deleted to undo it.
+  First run needs internet for that one download.
+
 ## Authentication
 - None needed: the server listens on `127.0.0.1` (this PC only), so
   anyone who can use your PC/browser can open the dashboard.

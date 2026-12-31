@@ -372,10 +372,52 @@
       render(q ? all.filter(s => s.supplier.toLowerCase().includes(q)) : all);
     });
 
-    window.addEventListener('DOMContentLoaded', async () => {
+    let autoLoadStarted = false;
+    function renderCurrentSuppliers() {
+      const searchEl = document.getElementById('supplierSearch');
+      const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+      const all = aggregateSuppliers(records);
+      render(q ? all.filter(s => s.supplier.toLowerCase().includes(q)) : all);
+    }
+    async function reloadDataAndRender() {
       try { await loadData(); } catch (e) { console.error('loadData failed:', e); }
-      try { render(aggregateSuppliers(records)); } catch (e) { console.error('render failed:', e); }
+      try { renderCurrentSuppliers(); } catch (e) { console.error('render failed:', e); }
+    }
+    async function initAutoLoad() {
+      if (autoLoadStarted) return;
+      autoLoadStarted = true;
+      await reloadDataAndRender();
+    }
+    // Autoload the data as soon as the page opens (linked file on the
+    // localhost server -> browser-imported cache -> server records).
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', initAutoLoad);
+    } else {
+      initAutoLoad();
+    }
+    // Autoload edits/imports made in another tab or page of this site
+    // (browser-imported data is shared via localStorage) — no manual
+    // refresh or reopening needed. Debounced: one save writes two keys.
+    let storageReloadTimer = null;
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'pv_imported_csv_records' || e.key === 'pv_imported_csv_name' || e.key === 'pv_linked_sheet') {
+        clearTimeout(storageReloadTimer);
+        storageReloadTimer = setTimeout(reloadDataAndRender, 150);
+      }
     });
+  </script>
+  <script>
+    // Autoload watchdog: if the main script ever fails before its init
+    // runs (source banner never populated), retry the load once instead
+    // of leaving an empty list. Separate block so it runs regardless.
+    setTimeout(function () {
+      var banner = document.getElementById('sourceBanner');
+      var box = document.getElementById('sourceBannerBox');
+      var loaded = banner && box && !banner.classList.contains('hidden') && box.textContent.trim();
+      if (!loaded && typeof window.reloadDataAndRender === 'function') {
+        try { window.reloadDataAndRender(); } catch (e) { /* main script already reported the failure */ }
+      }
+    }, 4000);
   </script>
 </body>
 </html>
