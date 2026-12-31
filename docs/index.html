@@ -681,6 +681,14 @@
 
         </div>
 
+        <div>
+
+          <label for="newSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+
+          <input id="newSubmitToPayment" type="text" placeholder="e.g. 20/02/2026" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
+
+        </div>
+
         <div class="flex justify-end gap-2 pt-1">
 
           <button type="button" id="cancelAddModalBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 cursor-pointer">Cancel</button>
@@ -792,6 +800,14 @@
             <input id="editVoucher" type="text" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
           </div>
+
+        </div>
+
+        <div>
+
+          <label for="editSubmitToPayment" class="block text-xs font-semibold text-gray-600 mb-1">Submit to Payment</label>
+
+          <input id="editSubmitToPayment" type="text" placeholder="e.g. 20/02/2026" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brandTeal" />
 
         </div>
 
@@ -1437,7 +1453,7 @@
       const s = styles[state] || styles.empty;
       box.className = 'rounded-lg border px-4 py-2.5 text-sm flex items-center gap-2 ' + s.cls;
       icon.textContent = s.icon;
-      text.textContent = s.text + ' · build r12';
+      text.textContent = s.text + ' · build r13';
       banner.classList.remove('hidden');
     }
 
@@ -1866,6 +1882,7 @@
       document.getElementById('editPo').value = row.po || '';
       document.getElementById('editVoucher').value = row.voucher || '';
       fillDateSelects('editDeliveryDate', row.deliveryDate || '');
+      document.getElementById('editSubmitToPayment').value = row.submitToPayment || '';
       const modal = document.getElementById('editEntryModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1914,6 +1931,7 @@
       if (datePart.iso === null || delPart.iso === null) { showToast('Select day, month and year (dd/mm/yyyy)'); return; }
       row.date = datePart.iso;
       row.deliveryDate = delPart.iso;
+      row.submitToPayment = toIsoDate(document.getElementById('editSubmitToPayment').value.trim());
       row.supplier = document.getElementById('editSupplier').value.trim();
       row.item = document.getElementById('editItem').value.trim();
       row.department = document.getElementById('editDepartment').value.trim();
@@ -2920,6 +2938,9 @@
 
       fillDateSelects('newDeliveryDate', '');
 
+      const newSubmitEl = document.getElementById('newSubmitToPayment');
+      if (newSubmitEl) newSubmitEl.value = '';
+
       modal.classList.remove('hidden');
 
       modal.classList.add('flex');
@@ -3122,7 +3143,9 @@
 
         department: document.getElementById('newDepartment') ? document.getElementById('newDepartment').value.trim() : '',
 
-        deliveryDate: newDelPart.iso
+        deliveryDate: newDelPart.iso,
+
+        submitToPayment: toIsoDate(document.getElementById('newSubmitToPayment').value.trim())
 
       };
 
