@@ -504,6 +504,76 @@ def rows_to_records(rows):
         raise ValueError('No recognizable headers (need a date, supplier or PO column). '
                          'Row %d reads: %s' % (hi + 1, seen or '(empty)'))
 
+    # Column-alignment repair: if the sheet's header row and data rows are
+    # shifted by one column from Account Code onward (e.g. a blank header
+    # cell before ACCOUNT CODE), the mapped Account Code column ends up
+    # holding amounts and Amount holds codes/POs. Score the current
+    # mapping and +/-1 shifts by cell types (account codes look like
+    # B0229401, amounts are numeric) and keep the best-scoring alignment.
+    def _cell_at(r, idx):
+        return r[idx] if idx is not None and 0 <= idx < len(r) else ''
+
+    def _is_code_like(v):
+        if isinstance(v, bool) or isinstance(v, (int, float)):
+            return False
+        return bool(re.fullmatch(r'[A-Za-z]{0,4}[- ]?\d{2,10}', str(v or '').strip()))
+
+    def _is_amount_like(v):
+        if isinstance(v, bool):
+            return False
+        if isinstance(v, (int, float)):
+            return True
+        s = str(v or '').strip()
+        if not s:
+            return False
+        if re.fullmatch(r'[A-Za-z]{1,4}\d[\d\-]*', s) and ',' not in s and '.' not in s:
+            return False
+        return bool(re.search(r'\d', s)) and parse_amount(s) != 0
+
+    def _align_score(cmap):
+        ai = cmap.get('accountCode')
+        mi = cmap.get('amount')
+        if ai is None or mi is None:
+            return 0.0
+        tot = good = seen = 0
+        for r in rows[hi + 1:]:
+            if not r or all(str(c or '').strip() == '' for c in r):
+                continue
+            seen += 1
+            if seen > 200:
+                break
+            a = _cell_at(r, ai)
+            m = _cell_at(r, mi)
+            if str(a or '').strip() == '' and str(m or '').strip() == '':
+                continue
+            tot += 2
+            if _is_code_like(a):
+                good += 1
+            if _is_amount_like(m):
+                good += 1
+        return good / tot if tot else 0.0
+
+    if 'accountCode' in canon and 'amount' in canon:
+        _thr = canon['accountCode']
+        _orig_score = _align_score(canon)
+        _best_map, _best_score = None, _orig_score
+        for _delta in (-1, 1):
+            _cand = {}
+            _ok = True
+            for _f, _idx in canon.items():
+                _ni = _idx + _delta if _idx >= _thr else _idx
+                if _ni < 0:
+                    _ok = False
+                    break
+                _cand[_f] = _ni
+            if not _ok or len(set(_cand.values())) != len(_cand):
+                continue
+            _s = _align_score(_cand)
+            if _s > _best_score:
+                _best_map, _best_score = _cand, _s
+        if _best_map is not None and _best_score >= 0.6 and _best_score >= _orig_score + 0.25:
+            canon.update(_best_map)
+
     def get(r, field):
         j = canon.get(field)
         return r[j] if j is not None and 0 <= j < len(r) else ''
@@ -609,8 +679,11 @@ def rows_to_records(rows):
         # Grand-total safety net: a row whose amount exactly equals the
         # sum of every real record above it is the sheet TOTAL row,
         # whatever wording/company name/date it carries.
-        is_sum_footer = (rec['amount'] != 0 and prev_count >= 10
-                         and abs(rec['amount'] - running_sum) <= 0.01
+        _acc_s = str(rec.get('accountCode') or '').strip()
+        _acc_amt = parse_amount(_acc_s) if re.fullmatch(r'[0-9][0-9,]*(\.[0-9]+)?', _acc_s or '') else 0
+        is_sum_footer = (((rec['amount'] != 0 and abs(rec['amount'] - running_sum) <= 0.01)
+                          or (_acc_amt != 0 and abs(_acc_amt - running_sum) <= 0.01))
+                         and prev_count >= 10
                          and (trailing or label_hit or no_po))
         if ((label_hit and no_po and no_supplier and no_item)
                 or (is_label(rec['item']) and no_po and rec['amount'] != 0

@@ -439,6 +439,53 @@
       const isLabelCell = (v) => { const s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (TOTAL_LABELS.includes(s)) return true; const w = s.split(' ').filter(Boolean); if (w.length <= 1 || w.length > 6) return false; return (['total', 'subtotal', 'jumlah', 'grand', 'overall', 'combined', 'sum', 'year', 'tahun'].includes(w[0]) && w.slice(1).every(x => LABEL_FILLER.has(x))) || (['total', 'jumlah', 'subtotal'].includes(w[w.length - 1]) && w.slice(0, -1).every(x => LABEL_FILLER.has(x))); };
       const isPlaceholderCell = (v) => ['', '-', '--', '—', '–', '.', 'n/a', 'na', 'none', 'null'].includes(String(v == null ? '' : v).trim().toLowerCase());
       const isFooterNote = (v) => String(v == null ? '' : v).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).some(x => FOOTER_NOTES.has(x));
+
+      // Column-alignment repair (mirrors server): if header/data columns
+      // are shifted by one from Account Code onward, the mapped Account
+      // Code holds amounts and Amount holds codes. Score mappings by cell
+      // type (codes like B0229401 vs numeric amounts); keep the best.
+      if (canonIdx.accountCode != null && canonIdx.amount != null) {
+        const _isCodeLike = (v) => typeof v !== 'number' && /^[A-Za-z]{0,4}[- ]?\d{2,10}$/.test(String(v == null ? '' : v).trim());
+        const _isAmountLike = (v) => {
+          if (typeof v === 'number') return true;
+          const s = String(v == null ? '' : v).trim();
+          if (!s) return false;
+          if (/^[A-Za-z]{1,4}\d[\d\-]*$/.test(s) && !s.includes(',') && !s.includes('.')) return false;
+          return /\d/.test(s) && parseAmount(s) !== 0;
+        };
+        const _alignScore = (cmap) => {
+          let tot = 0, good = 0, seen = 0;
+          for (let ri = 1; ri < rows.length && seen < 200; ri++) {
+            const r = rows[ri];
+            if (!r || r.every(c => String(c == null ? '' : c).trim() === '')) continue;
+            seen += 1;
+            const a = r[cmap.accountCode] == null ? '' : r[cmap.accountCode];
+            const m = r[cmap.amount] == null ? '' : r[cmap.amount];
+            if (String(a).trim() === '' && String(m).trim() === '') continue;
+            tot += 2;
+            if (_isCodeLike(a)) good += 1;
+            if (_isAmountLike(m)) good += 1;
+          }
+          return tot ? good / tot : 0;
+        };
+        const _thr = canonIdx.accountCode;
+        const _origScore = _alignScore(canonIdx);
+        let _bestMap = null, _bestScore = _origScore;
+        [-1, 1].forEach(delta => {
+          const cand = {};
+          let ok = true;
+          Object.keys(canonIdx).forEach(f => {
+            const ni = canonIdx[f] >= _thr ? canonIdx[f] + delta : canonIdx[f];
+            if (ni < 0) ok = false;
+            cand[f] = ni;
+          });
+          if (!ok || new Set(Object.values(cand)).size !== Object.keys(cand).length) return;
+          const s = _alignScore(cand);
+          if (s > _bestScore) { _bestScore = s; _bestMap = cand; }
+        });
+        if (_bestMap && _bestScore >= 0.6 && _bestScore >= _origScore + 0.25) Object.assign(canonIdx, _bestMap);
+      }
+
       const entries = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
@@ -483,7 +530,8 @@
         const noItem = rec.item === '' || isLabelCell(rec.item);
         // Grand-total safety net: amount exactly equals the sum of all
         // real records above it -> the sheet TOTAL row, whatever wording.
-        const sumFooter = rec.amount !== 0 && prevCount >= 10 && Math.abs(rec.amount - runningSum) <= 0.01 && (trailing || e.labelHit || noPo);
+        const accAmt = /^[0-9][0-9,]*(\.\d+)?$/.test(String(rec.accountCode || '').trim()) ? (parseFloat(String(rec.accountCode).replace(/,/g, '')) || 0) : 0;
+        const sumFooter = ((rec.amount !== 0 && Math.abs(rec.amount - runningSum) <= 0.01) || (accAmt !== 0 && Math.abs(accAmt - runningSum) <= 0.01)) && prevCount >= 10 && (trailing || e.labelHit || noPo);
         if ((e.labelHit && noPo && noSupplier && noItem)
             || (isLabelCell(rec.item) && noPo && rec.amount !== 0 && (e.rawDate === '' || isPlaceholderCell(rec.voucher) || trailing))
             || (trailing && e.labelHit && noPo && noItem)
@@ -564,7 +612,8 @@
         const noItem = !r.item || isLabelCell(r.item);
         const labelHit = [r.supplier, r.item, r.department, r.po, r.voucher].some(isLabelCell);
         const rawDate = String(r.date || '').trim();
-        const sumFooter = amt !== 0 && prevCount >= 10 && Math.abs(amt - running) <= 0.01 && (trailing || labelHit || noPo);
+        const accAmt = /^[0-9][0-9,]*(\.\d+)?$/.test(String(r.accountCode || '').trim()) ? (parseFloat(String(r.accountCode).replace(/,/g, '')) || 0) : 0;
+        const sumFooter = ((amt !== 0 && Math.abs(amt - running) <= 0.01) || (accAmt !== 0 && Math.abs(accAmt - running) <= 0.01)) && prevCount >= 10 && (trailing || labelHit || noPo);
         if (sumFooter
             || (labelHit && noPo && noSupplier && noItem)
             || (isLabelCell(r.item) && noPo && amt !== 0 && (rawDate === '' || isPlaceholderCell(r.voucher) || trailing))
